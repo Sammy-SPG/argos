@@ -9,7 +9,7 @@
   "scripts": {
     "build": "nest build",
     "typecheck": "tsc --noEmit",
-    "seed:init": "npm run seed:geografia && npm run seed:sucursales && npm run seed:usuarios && npm run seed:usuarios-sucursales && npm run seed:permisos -- --iniciales",
+    "seed:init": "npm run seed:geografia && npm run seed:sucursales && npm run seed:usuarios && npm run seed:usuarios-sucursales && npm run seed:permisos",
     "seed:usuarios": "tsx scripts/seeds/usuarios-iniciales.ts",
     "seed:geografia": "tsx scripts/seeds/catalogos-geograficos.ts",
     "seed:sucursales": "tsx scripts/seeds/sucursales-iniciales.ts",
