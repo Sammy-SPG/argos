@@ -9,8 +9,11 @@
   "scripts": {
     "build": "nest build",
     "typecheck": "tsc --noEmit",
+    "seed:init": "npm run seed:geografia && npm run seed:sucursales && npm run seed:usuarios && npm run seed:usuarios-sucursales && npm run seed:permisos -- --iniciales",
     "seed:usuarios": "tsx scripts/seeds/usuarios-iniciales.ts",
     "seed:geografia": "tsx scripts/seeds/catalogos-geograficos.ts",
+    "seed:sucursales": "tsx scripts/seeds/sucursales-iniciales.ts",
+    "seed:usuarios-sucursales": "tsx scripts/seeds/usuarios-sucursales.ts",
     "seed:permisos": "tsx scripts/seeds/permisos-usuarios.ts",
     "jwt:generar": "tsx scripts/generar-jwt.ts",
     "redis:up": "docker compose -f compose.redis.yaml up -d --wait redis",

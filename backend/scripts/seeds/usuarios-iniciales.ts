@@ -3,11 +3,12 @@ import db from '@backend/libs/db';
 import { EstadoUsuario, RolUsuario } from '@backend/generated/prisma/enums';
 
 /**
- * Array de dos usuarios iniciales.
+ * Números de control y roles de las cuentas iniciales.
  */
-const usuariosIniciales = [
+export const usuariosIniciales = [
   { numeroControl: '16102026-1', rol: RolUsuario.administrador },
-  { numeroControl: '16102026-2', rol: RolUsuario.operador },
+  { numeroControl: '16102026-2', rol: RolUsuario.gerente },
+  { numeroControl: '16102026-3', rol: RolUsuario.operador },
 ];
 
 /**

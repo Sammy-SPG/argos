@@ -73,6 +73,8 @@ npm run seed:permisos
 
 `scripts/seeds/permisos-usuarios.ts` recorre todos los usuarios y **elimina sus permisos anteriores para reemplazarlos por el perfil confirmado de su rol**, incluidos los permisos de diagnóstico. No cambia roles ni datos de cuenta; las propuestas con asterisco quedan excluidas. Cada usuario se actualiza en una transacción y su caché se invalida después del commit. Puede repetirse sin duplicar filas.
 
+Con `npm run seed:permisos -- --iniciales`, el reemplazo se limita a las cuentas de prueba definidas en `usuarios-iniciales.ts`.
+
 La operación es atómica por usuario, no para el conjunto completo. Si falla, los usuarios anteriores pueden haber quedado actualizados; si falla la invalidación, también el usuario actual. El comando termina con error y debe repetirse una vez restablecidos los servicios. Una modificación de la matriz requiere ejecutar esta semilla: cambiar código o documentación no crea asignaciones automáticamente. Cuando se implemente la creación de cuentas, deberá generar sus permisos dentro de la transacción de creación.
 
 ### Estructura acordada
@@ -145,24 +147,33 @@ La importación crea primero los estados y después los municipios, mediante ins
 
 El resultado indica registros del archivo, creados y existentes por catálogo. Un error cancela la transacción y el proceso termina con código distinto de cero. La conexión se cierra al finalizar; no se necesita Redis para ejecutar esta semilla.
 
-## Usuarios iniciales
+## Datos iniciales de prueba
 
-Los scripts de datos iniciales están en `scripts/seeds/`, separados de las migraciones del esquema de Prisma. Con las migraciones aplicadas, el cliente generado y las variables de conexión configuradas en `.env`, ejecuta desde `backend/`:
+Con las migraciones aplicadas, el cliente de Prisma generado y MySQL y Redis disponibles, ejecuta desde `backend/`:
 
 ```bash
-npm run seed:usuarios
+npm run seed:init
 ```
 
-El script `scripts/seeds/usuarios-iniciales.ts` crea estas dos cuentas activas, ambas con nombre `john` y apellido `doe`:
+El comando ejecuta estas semillas en orden. Cada paso puede ejecutarse por separado.
 
-| Número de control | Rol |
+| Comando | Datos |
 | :--- | :--- |
-| `16102026-1` | administrador |
-| `16102026-2` | operador |
+| `npm run seed:geografia` | Catálogo de estados y municipios. |
+| `npm run seed:sucursales` | Sucursal de prueba Texcoco, en 2da de salinas 23, colonia Niños Héroes, CP 56160, municipio `761`. La salida muestra su ID. |
+| `npm run seed:usuarios` | Cuentas iniciales y sus roles. |
+| `npm run seed:usuarios-sucursales` | Asignación del gerente y el operador a Texcoco. |
+| `npm run seed:permisos` | Permisos de las cuentas. |
 
-La contraseña inicial definida en el script se almacena como un hash generado con `bcryptjs` y 12 rondas. Cada cuenta recibe su propia sal. El módulo de autenticación la verifica con `bcrypt.compare`.
+Las cuentas nuevas se crean activas, con nombre `john` y apellido `doe`. La contraseña inicial definida en el script se almacena con `bcryptjs` y 12 rondas.
 
-La carga usa una transacción y puede repetirse: las cuentas se identifican por `numeroControl` y las existentes conservan sus datos, contraseña, rol y estado. El script no crea sucursales; el operador queda pendiente de asignación. No genera sesiones ni modifica las migraciones.
+| Número de control | Rol | Sucursal de prueba |
+| :--- | :--- | :--- |
+| `16102026-1` | administrador | Sin asignación |
+| `16102026-2` | gerente | Texcoco |
+| `16102026-3` | operador | Texcoco |
+
+Cada paso confirma sus propios cambios. Si un paso falla, `seed:init` se detiene y puede volver a ejecutarse después de corregir la causa. La semilla de usuarios conserva los datos de las cuentas que ya existen. Si una carga anterior dejó `16102026-2` como operador, la semilla de asignaciones reporta el conflicto de rol. También reporta si una de las cuentas ya está asignada a otra sucursal.
 
 ## Ejecutar y comprobar la plantilla
 
