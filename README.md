@@ -1,12 +1,13 @@
 # Argos
 
-Monorepositorio para el sistema Argos. El backend ya tiene una plantilla NestJS y una configuración inicial de Prisma ORM 7 para MySQL/MariaDB. Las aplicaciones cliente y el receptor DC-09 siguen en fase de diseño.
+Monorepositorio para el sistema Argos. El backend usa NestJS y Prisma ORM 7 con MySQL/MariaDB. Las aplicaciones cliente siguen en fase de diseño. El emisor y el receptor DC-09 permiten probar la recepción en local.
 
 | Directorio | Responsabilidad |
 | --- | --- |
 | [`frontend/`](frontend/) | Clientes Android y Windows, con Flutter como base de código compartida propuesta. |
 | [`backend/`](backend/) | API NestJS; esquema y primera migración de Prisma ORM 7 para MySQL/MariaDB. |
-| [`dc09-receiver/`](dc09-receiver/) | Posible receptor de eventos DC-09 en Node.js y TypeScript. |
+| [`dc09-sender/`](dc09-sender/) | Escenarios de prueba para el emisor DC-09. |
+| [`dc09-receiver/`](dc09-receiver/) | Receptor DC-09 de laboratorio en Node.js y TypeScript. |
 
 Los [seis diagramas UML de referencia](docs/uml/README.md) incluyen imágenes SVG, fuentes PlantUML editables y notas sobre el alcance implementado y el diseño previsto.
 
