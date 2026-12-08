@@ -1,0 +1,20 @@
+{
+  "diallers": [
+    {
+      "name": "1234",
+      "receiver": "R001",
+      "prefix": "L001",
+      "scenarios": [1]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": 1,
+      "sequence": [
+        { "token": "NULL" },
+        { "token": "SIA-DCS", "message": "Nri1/BA001", "delay": 200 },
+        { "token": "SIA-DCS", "message": "Nri1/BH001", "delay": 200 }
+      ]
+    }
+  ]
+}

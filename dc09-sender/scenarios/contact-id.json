@@ -1,0 +1,19 @@
+{
+  "diallers": [
+    {
+      "name": "1234",
+      "receiver": "R001",
+      "prefix": "L001",
+      "scenarios": [1]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": 1,
+      "sequence": [
+        { "token": "ADM-CID", "message": "18 1 130 01 007" },
+        { "token": "ADM-CID", "message": "18 3 130 01 007", "delay": 200 }
+      ]
+    }
+  ]
+}

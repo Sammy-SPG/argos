@@ -1,0 +1,22 @@
+# Emisor DC-09 de laboratorio
+
+Los archivos de [scenarios](scenarios/) se ejecutan con `dialler` de [fioletoven/dc09](https://github.com/fioletoven/dc09), versión probada `0.2.8`. Coloca el ejecutable en `.bin/dialler`. La carpeta `.bin/` se excluye de Git.
+
+Inicia primero el [receptor local](../dc09-receiver/README.md). En otra terminal, desde la raíz de Argos, ejecuta:
+
+```sh
+RUST_LOG=info ./dc09-sender/.bin/dialler 127.0.0.1 --port 5140 \
+  --scenarios dc09-sender/scenarios/basico.json --show both --fail-on-signal-error
+
+RUST_LOG=info ./dc09-sender/.bin/dialler 127.0.0.1 --port 5140 \
+  --scenarios dc09-sender/scenarios/contact-id.json --show both --fail-on-signal-error
+```
+
+Ambos escenarios usan la cuenta ficticia `1234` por TCP y sin cifrado:
+
+| Archivo | Señales esperadas en el receptor |
+| --- | --- |
+| [basico.json](scenarios/basico.json) | `NULL` de supervisión, alarma SIA `BA`, restauración SIA `BH`. Los eventos corresponden a la partición `1` y la zona `001`. |
+| [contact-id.json](scenarios/contact-id.json) | Alarma y restauración Contact ID `130`, con calificadores `1` y `3`, partición `01` y zona `007`. |
+
+`dialler` debe recibir un `ACK` por cada señal. El receptor muestra una línea JSON por trama. Los mensajes y la configuración son sintéticos.
