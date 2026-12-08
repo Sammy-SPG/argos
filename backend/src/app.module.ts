@@ -9,7 +9,7 @@ import { AutorizacionModule } from '@src/autorizacion/autorizacion.module';
 import { PermisosGuard } from '@src/autorizacion/guards/permisos.guard';
 import { TestUserModule } from '@src/test/user/test-user.module';
 import { habilitarRutasTest } from '@src/test/test.config';
-import { UsuariosModule } from './usuario/usuarios.module';
+import { UsuarioModule } from './usuario/usuario.module';
 
 @Module({
   imports: [
@@ -17,7 +17,7 @@ import { UsuariosModule } from './usuario/usuarios.module';
     RedisModule,
     AutorizacionModule,
     ...(habilitarRutasTest() ? [TestUserModule] : []),
-    UsuariosModule,
+    UsuarioModule,
   ],
   controllers: [AppController],
   providers: [
