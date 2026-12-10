@@ -87,15 +87,15 @@ backend/src/
 ├── test/user/            # Implementado: diagnóstico opcional, excluido de producción
 ├── usuario/              # Previsto
 │   └── dto/
-├── sucursal/             # Previsto
+├── sucursal/             # Sucursales, horarios, descansos y contactos
 │   ├── horario/
 │   ├── descanso/
 │   └── contacto/
-├── monitoreo/            # Previsto
+├── monitoreo/            # Particiones, zonas y sensores
 │   ├── particion/
 │   ├── zona/
 │   ├── sensor/
-│   └── camara/
+│   └── camara/           # Previsto
 ├── evento/               # Previsto
 │   └── contexto/
 ├── notificacion/         # Previsto
@@ -105,6 +105,8 @@ backend/src/
 ```
 
 `usuario/` agrupará las operaciones de los tres roles con DTO específicos, sin subcarpetas por rol. Las subcarpetas de sucursal y monitoreo organizan controlador, servicio y DTO; no obligan a crear módulos NestJS independientes. Los dispositivos se registrarán internamente en autenticación y se desactivan al finalizar la sesión. Los módulos de negocio indicados como previstos aún no se han creado.
+
+Los contratos HTTP, ejemplos y reglas de configuración están en [Sucursales](src/sucursal/README.md) y [Monitoreo](src/monitoreo/README.md).
 
 ### Probar autorización
 
