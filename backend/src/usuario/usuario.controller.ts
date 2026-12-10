@@ -1,5 +1,4 @@
 import {
-    BadRequestException,
     Body,
     Controller,
     Get,
@@ -11,6 +10,7 @@ import {
     Req,
 } from '@nestjs/common';
 import { RequierePermiso } from '@src/autorizacion/decorators/requiere-permiso.decorator';
+import { IdConfiguracionPipe, validarDto } from '@src/utils/validacion';
 import { CrearAdministradorDto } from './dto/crear-administrador.dto';
 import { CrearGerenteDto } from './dto/crear-gerente.dto';
 import { CrearOperadorDto } from './dto/crear-operador.dto';
@@ -24,41 +24,33 @@ export class UsuarioController {
     @Post('administradores')
     @HttpCode(HttpStatus.CREATED)
     @RequierePermiso('usuario_administrador', 'crear')
-    crearAdministrador(@Body() dto: CrearAdministradorDto, @Req() solicitud: any) {
+    crearAdministrador(@Body(validarDto) dto: CrearAdministradorDto, @Req() solicitud: any) {
         return this.usuarioService.crearAdministrador(dto, solicitud);
     }
 
     @Post('gerentes')
     @HttpCode(HttpStatus.CREATED)
     @RequierePermiso('usuario_gerente', 'crear')
-    crearGerente(@Body() dto: CrearGerenteDto, @Req() solicitud: any) {
+    crearGerente(@Body(validarDto) dto: CrearGerenteDto, @Req() solicitud: any) {
         return this.usuarioService.crearGerente(dto, solicitud);
     }
 
     @Post('operadores')
     @HttpCode(HttpStatus.CREATED)
     @RequierePermiso('usuario_operador', 'crear')
-    crearOperador(@Body() dto: CrearOperadorDto, @Req() solicitud: any) {
+    crearOperador(@Body(validarDto) dto: CrearOperadorDto, @Req() solicitud: any) {
         return this.usuarioService.crearOperador(dto, solicitud);
     }
 
     @Get()
     @RequierePermiso('usuario', 'listar')
-    listar(@Query() filtros: ListarUsuariosDto, @Req() solicitud: any) {
+    listar(@Query(validarDto) filtros: ListarUsuariosDto, @Req() solicitud: any) {
         return this.usuarioService.listar(filtros, solicitud);
     }
 
     @Get(':id')
     @RequierePermiso('usuario', 'consultar')
-    obtenerPorId(@Param('id') idRaw: string, @Req() solicitud: any) {
-        if (!/^\d+$/.test(idRaw)) {
-            throw new BadRequestException('El identificador debe ser un entero positivo.');
-        }
-        const id = Number(idRaw);
-        if (!Number.isSafeInteger(id) || id < 1) {
-            throw new BadRequestException('El identificador debe ser un entero positivo.');
-        }
-
+    obtenerPorId(@Param('id', IdConfiguracionPipe) id: number, @Req() solicitud: any) {
         return this.usuarioService.obtenerPorId(id, solicitud);
     }
 }

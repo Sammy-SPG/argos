@@ -7,7 +7,6 @@ import {
   HttpCode,
   Post,
   Req,
-  ValidationPipe,
 } from '@nestjs/common';
 import { AuthService } from '@src/auth/auth.service';
 import { IniciarSesionDto } from '@src/auth/dto/iniciar-sesion.dto';
@@ -20,6 +19,7 @@ import type {
   RespuestaInicioSesion,
   SesionAutenticada,
 } from '@src/types/auth.types';
+import { validarDto } from '@src/utils/validacion';
 
 @Controller('auth')
 export class AuthController {
@@ -31,15 +31,7 @@ export class AuthController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   iniciarSesion(
-    @Body(
-      new ValidationPipe({
-        expectedType: IniciarSesionDto,
-        transform: true,
-        whitelist: true,
-        forbidNonWhitelisted: true,
-      }),
-    )
-    datos: IniciarSesionDto,
+    @Body(validarDto) datos: IniciarSesionDto,
   ): Promise<RespuestaInicioSesion> {
     return this.authService.iniciarSesion(datos);
   }
