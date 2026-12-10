@@ -322,6 +322,7 @@ model DescansoSucursal {
 
   sucursal Sucursal @relation(fields: [sucursalId], references: [id])
 
+  @@unique([sucursalId, mes, dia])
   @@map("descanso_sucursal")
 }
 
@@ -334,6 +335,7 @@ model HorarioSemanalSucursal {
 
   sucursal Sucursal @relation(fields: [sucursalId], references: [id])
 
+  @@unique([sucursalId, dia])
   @@map("horario_semanal_sucursal")
 }
 
@@ -342,23 +344,37 @@ model ContactoSucursal {
   sucursalId Int                 @map("sucursal_id")
   nombre     String
   telefono   String              @db.VarChar(10)
-  correo     String              @db.VarChar(60)
+  correo     String?             @db.VarChar(60)
   rol        RolContactoSucursal
+  activo     Boolean             @default(true)
 
-  sucursal Sucursal @relation(fields: [sucursalId], references: [id])
+  sucursal  Sucursal                   @relation(fields: [sucursalId], references: [id])
+  anomalias AnomaliaContactoSucursal[]
 
   @@map("contacto_sucursal")
+}
+
+model AnomaliaContactoSucursal {
+  contactoId Int                    @map("contacto_id")
+  anomalia   AnomaliaEventoSucursal
+
+  contacto ContactoSucursal @relation(fields: [contactoId], references: [id], onDelete: Cascade)
+
+  @@id([contactoId, anomalia])
+  @@map("anomalia_contacto_sucursal")
 }
 
 model ParticionSucursal {
   id           Int                     @id @default(autoincrement())
   sucursalId   Int                     @map("sucursal_id")
   codigoCuenta String                  @map("codigo_cuenta")
+  numero       String?
   estado       EstadoParticionSucursal
 
   sucursal Sucursal        @relation(fields: [sucursalId], references: [id])
   zonas    ZonaParticion[]
 
+  @@unique([sucursalId, codigoCuenta, numero])
   @@map("particion_sucursal")
 }
 
@@ -379,16 +395,19 @@ model ZonaParticion {
   camaras   CamaraZona[]
   eventos   EventoSucursal[]
 
+  @@unique([sucursalId, particionId, numero])
   @@map("zona_particion")
 }
 
 model SensorZona {
-  id              Int              @id @default(autoincrement())
-  zonaParticionId Int              @map("zona_particion_id")
-  numeroSerie     String           @map("numero_serie")
-  etiqueta        String
-  descripcion     String
-  estado          EstadoSensorZona
+  id                 Int              @id @default(autoincrement())
+  zonaParticionId    Int              @map("zona_particion_id")
+  numeroSerie        String?          @map("numero_serie")
+  tipo               String?
+  identificadorSenal String?          @map("identificador_senal")
+  etiqueta           String
+  descripcion        String
+  estado             EstadoSensorZona
 
   zonaParticion ZonaParticion @relation(fields: [zonaParticionId], references: [id])
 
