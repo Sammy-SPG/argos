@@ -9,7 +9,7 @@ export interface ConfiguracionRedis {
   readonly tiempoComandoMs: number;
 }
 
-/** Valida la configuración antes de abrir conexiones, sin incluir secretos en los errores. */
+//Valida la configuración antes de abrir conexiones, sin incluir secretos en los errores.
 export function obtenerConfiguracionRedis(
   variables: NodeJS.ProcessEnv = process.env,
 ): ConfiguracionRedis {
@@ -27,11 +27,10 @@ export function obtenerConfiguracionRedis(
     );
   }
 
-  const password = variables.REDIS_PASSWORD || undefined;
-
-  if (!password && !url.password) {
-    throw new Error('Configura REDIS_PASSWORD o una contraseña en REDIS_URL.');
-  }
+  // La contraseña es opcional: Redis sin autenticación es válido en desarrollo local.
+  // Se toma de REDIS_PASSWORD, o de la propia URL si trae credenciales; si ninguno
+  // está definido simplemente no se envía AUTH al conectar.
+  const password = variables.REDIS_PASSWORD || url.password || undefined;
 
   const prefijo =
     variables.REDIS_KEY_PREFIX ??

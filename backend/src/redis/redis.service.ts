@@ -70,10 +70,12 @@ export class RedisService implements OnModuleInit, OnApplicationShutdown {
     // para recibir esos fallos; los comandos también pueden rechazar sus promesas.
     this.cliente.on('error', () => {
       // No incluimos el error original porque puede contener datos de conexión.
+      // En development Redis es opcional; usamos warn para no confundir al desarrollador.
       if (!this.falloReportado && !this.cerrando) {
-        this.logger.error(
-          'Conexión Redis no disponible. Revisa el servicio y sus credenciales.',
-        );
+        const log = process.env.NODE_ENV === 'production'
+          ? this.logger.error.bind(this.logger)
+          : this.logger.warn.bind(this.logger);
+        log('Conexión Redis no disponible. Revisa el servicio y sus credenciales.');
         this.falloReportado = true;
       }
     });
@@ -93,13 +95,21 @@ export class RedisService implements OnModuleInit, OnApplicationShutdown {
       await this.cliente.connect();
       this.inicializado = true;
     } catch {
-      // Liberamos una conexión parcialmente abierta antes de propagar el fallo.
+      // Liberamos una conexión parcialmente abierta.
       if (this.cliente.isOpen) {
         this.cliente.destroy();
       }
 
-      throw new Error(
-        'No se pudo conectar a Redis. Revisa REDIS_URL, REDIS_PASSWORD y el servicio.',
+      // En producción el fallo es fatal.
+      // En desarrollo Redis es opcional: el backend arranca sin caché.
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error(
+          'No se pudo conectar a Redis. Revisa REDIS_URL, REDIS_PASSWORD y el servicio.',
+        );
+      }
+
+      this.logger.warn(
+        'Redis no disponible. El backend arranca en modo sin caché (solo desarrollo).',
       );
     }
   }
