@@ -1,5 +1,8 @@
+
+import 'package:frontend/screens/gerente/inicio_gerente_screen.dart';
 import 'package:frontend/screens/home_screen.dart';
 import 'package:frontend/screens/login_screen.dart';
+import 'package:frontend/screens/operador/aviso_evento_screen.dart';
 import 'package:frontend/state/controlador_sesion.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,8 +10,7 @@ void main() {
   runApp(const ArgosApp());
 }
 
-// Crea una sola instancia de [ControladorSesion] (el contexto de la sesión) y la hereda a toda la app 
-// con [InheritedNotifier]; así el token queda en memoria mientras se navega y no se relee el almacenamiento seguro en cada petición.
+// Raíz de la aplicación.
 class ArgosApp extends StatelessWidget {
   const ArgosApp({super.key});
 
@@ -19,11 +21,13 @@ class ArgosApp extends StatelessWidget {
       child: const MaterialApp(
         title: 'Argos APEX',
         themeMode: ThemeMode.light,
+        debugShowCheckedModeBanner: false,
         home: _RaizNavegacion(),
       ),
     );
   }
 }
+
 
 class InheritedControladorSesion extends InheritedNotifier<ControladorSesion> {
   const InheritedControladorSesion({
@@ -32,13 +36,14 @@ class InheritedControladorSesion extends InheritedNotifier<ControladorSesion> {
     required super.child,
   }) : super(notifier: controlador);
 
+
   static ControladorSesion de(BuildContext context) =>
       context
           .dependOnInheritedWidgetOfExactType<InheritedControladorSesion>()!
           .notifier!;
 }
 
-// Elige la pantalla según el estado de la sesión.
+// Elige la pantalla según el estado y el rol de la sesión.
 class _RaizNavegacion extends StatelessWidget {
   const _RaizNavegacion();
 
@@ -50,19 +55,39 @@ class _RaizNavegacion extends StatelessWidget {
       duration: const Duration(milliseconds: 250),
       child: switch (controlador.estado) {
         EstadoSesion.verificando => const _PantallaCarga(key: ValueKey('carga')),
-        EstadoSesion.sinSesion => LoginScreen(
-            key: const ValueKey('login'),
+        EstadoSesion.sinSesion   => LoginScreen(
+            key:         const ValueKey('login'),
             controlador: controlador,
           ),
-        EstadoSesion.conSesion => HomeScreen(
-            key: const ValueKey('home'),
-            controlador: controlador,
-          ),
+        EstadoSesion.conSesion   => _pantallaSegunRol(controlador),
       },
     );
   }
+
+  // Devuelve la pantalla raíz según el rol de la sesión activa.
+  Widget _pantallaSegunRol(ControladorSesion controlador) {
+    switch (controlador.sesion?.rol) {
+      case 'operador':
+        return AvisoEventoScreen(
+          key:         const ValueKey('operador'),
+          controlador: controlador,
+        );
+      case 'gerente':
+        return InicioGerenteScreen(
+          key:         const ValueKey('gerente'),
+          controlador: controlador,
+        );
+      // TODO: Administrador
+      default:
+        return HomeScreen(
+          key:         const ValueKey('home'),
+          controlador: controlador,
+        );
+    }
+  }
 }
 
+// Pantalla de carga mientras se verifica la sesión guardada.
 class _PantallaCarga extends StatelessWidget {
   const _PantallaCarga({super.key});
 
