@@ -1,14 +1,16 @@
+import 'package:frontend/screens/gerente/contactos_screen.dart';
 import 'package:frontend/screens/gerente/datos_horario_screen.dart';
 import 'package:frontend/screens/gerente/historial_eventos_screen.dart';
 import 'package:frontend/screens/gerente/inicio_gerente_screen.dart';
 import 'package:frontend/screens/gerente/operadores_screen.dart';
 import 'package:frontend/screens/gerente/particiones_screen.dart';
+import 'package:frontend/services/gerente/sucursal_service.dart';
 import 'package:frontend/state/controlador_sesion.dart';
 import 'package:frontend/widgets/argos_layout.dart';
 import 'package:material_ui/material_ui.dart';
 
 // Cada pantalla del gerente usa este scaffold como raíz.
-class GerenteBaseStructure extends StatelessWidget {
+class GerenteBaseStructure extends StatefulWidget {
   const GerenteBaseStructure({
     super.key,
     required this.controlador,
@@ -17,55 +19,92 @@ class GerenteBaseStructure extends StatelessWidget {
     this.onNavegar,
   });
 
-  // Sesión activa; se usa para cerrar sesión desde el navbar.
   final ControladorSesion controlador;
   final int itemActivo;
-
-  /// Callback opcional para manejar la navegación entre secciones del sidebar.
   final void Function(int indice)? onNavegar;
   final Widget child;
 
-  /// Cierra sesión y limpia la pila de navegación hasta la raíz (_RaizNavegacion).
+  @override
+  State<GerenteBaseStructure> createState() => _GerenteBaseStructureState();
+}
+
+class _GerenteBaseStructureState extends State<GerenteBaseStructure> {
+  // Nombre de la sucursal asignada, cargado con GET /sucursales/:id.
+  String _nombreSucursal = 'Sucursal asignada';
+  String? _errorSucursal;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarNombreSucursal();
+  }
+
+  Future<void> _cargarNombreSucursal() async {
+    final sesion = widget.controlador.sesion;
+    final token = widget.controlador.token;
+    if (sesion?.sucursalId == null || token == null) return;
+
+    try {
+      final servicio = SucursalService(token: token);
+      final sucursal = await servicio.obtener(sesion!.sucursalId!);
+      if (!mounted) return;
+      setState(() => _nombreSucursal = sucursal.nombre);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorSucursal = e.mensaje);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _errorSucursal = 'No se pudo cargar la sucursal.');
+    }
+  }
+
   Future<void> _cerrarSesion(BuildContext context) async {
-    await controlador.cerrarSesion();
+    await widget.controlador.cerrarSesion();
     if (!context.mounted) return;
     Navigator.of(context).popUntil((ruta) => ruta.isFirst);
   }
 
-  /// Navega a la sección del sidebar
   void _navegarA(BuildContext context, int indice) {
-    if (indice == itemActivo) return;
+    if (indice == widget.itemActivo) return;
 
     switch (indice) {
       case 0:
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
-            builder: (_) => InicioGerenteScreen(controlador: controlador),
+            builder: (_) =>
+                InicioGerenteScreen(controlador: widget.controlador),
           ),
           (ruta) => ruta.isFirst,
         );
       case 1:
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => OperadoresScreen(controlador: controlador),
+            builder: (_) => OperadoresScreen(controlador: widget.controlador),
           ),
         );
       case 2:
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => DatosHorarioScreen(controlador: controlador),
+            builder: (_) => DatosHorarioScreen(controlador: widget.controlador),
           ),
         );
       case 3:
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => ParticionesScreen(controlador: controlador),
+            builder: (_) => ContactosScreen(controlador: widget.controlador),
           ),
         );
       case 4:
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => HistorialEventosScreen(controlador: controlador),
+            builder: (_) => ParticionesScreen(controlador: widget.controlador),
+          ),
+        );
+      case 5:
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) =>
+                HistorialEventosScreen(controlador: widget.controlador),
           ),
         );
     }
@@ -73,144 +112,132 @@ class GerenteBaseStructure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kFondoColor,
-      body: Column(
-        children: [
-          // El gerente se muestra sólo como "Gerente"
-          ArgosNavbar(
-            nombreUsuario:  'Gerente',
-            onCerrarSesion: () => _cerrarSesion(context),
-          ),
-
-          // Sub-navbar con contexto de sección
-          const ArgosSubNavbar(texto: 'Gerente · Sucursal Centro'),
-
-          // Layout principal 
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _SidebarGerente(
-                  itemActivo: itemActivo,
-                  onNavegar:  (indice) => _navegarA(context, indice),
-                ),
-                Expanded(child: child),
-              ],
-            ),
-          ),
-
-          const ArgosFooter(),
-        ],
+    return ArgosScaffoldResponsivo(
+      nombreUsuario: 'Gerente',
+      textoSubNavbar: _errorSucursal == null
+          ? 'Gerente · $_nombreSucursal'
+          : 'Gerente',
+      onCerrarSesion: () => _cerrarSesion(context),
+      sidebar: _SidebarGerente(
+        nombreSucursal: _nombreSucursal.toUpperCase(),
+        itemActivo: widget.itemActivo,
+        onNavegar: (indice) => _navegarA(context, indice),
       ),
+      contenido: widget.child,
     );
   }
 }
 
-// Sidebar del gerente
+// Sidebar del gerente.
 class _SidebarGerente extends StatelessWidget {
   const _SidebarGerente({
+    required this.nombreSucursal,
     required this.itemActivo,
     this.onNavegar,
   });
 
-  final int                        itemActivo;
+  final String nombreSucursal;
+  final int itemActivo;
   final void Function(int indice)? onNavegar;
 
-  // Definición de los 5 ítems  
+  // Ítems permanentes del menú del gerente.
   static const List<_ItemSidebar> _itemsPermanentes = [
-    _ItemSidebar(indice: 0, label: 'Inicio',              icono: Icons.home_outlined),
-    _ItemSidebar(indice: 1, label: 'Usuarios',            icono: Icons.people_outline),
-    _ItemSidebar(indice: 2, label: 'Datos y horario',     icono: Icons.access_time_outlined),
-    _ItemSidebar(indice: 3, label: 'Zona y equipos',      icono: Icons.location_on_outlined),
-    _ItemSidebar(indice: 4, label: 'Historial y eventos', icono: Icons.history_outlined),
+    _ItemSidebar(indice: 0, label: 'Inicio', icono: Icons.home_outlined),
+    _ItemSidebar(indice: 1, label: 'Usuarios', icono: Icons.people_outline),
+    _ItemSidebar(
+      indice: 2,
+      label: 'Datos y horario',
+      icono: Icons.access_time_outlined,
+    ),
+    _ItemSidebar(
+      indice: 3,
+      label: 'Contactos',
+      icono: Icons.contact_phone_outlined,
+    ),
+    _ItemSidebar(
+      indice: 4,
+      label: 'Zonas y equipos',
+      icono: Icons.location_on_outlined,
+    ),
+    _ItemSidebar(
+      indice: 5,
+      label: 'Historial y eventos',
+      icono: Icons.history_outlined,
+    ),
   ];
 
-  //  Ítems temporales del flujo de evento 
+  // Ítems temporales del flujo de evento.
   static const _ItemSidebar _itemEventos = _ItemSidebar(
-    indice: 5,
-    label:  'Eventos por atender',
-    icono:  Icons.track_changes,
+    indice: 6,
+    label: 'Eventos por atender',
+    icono: Icons.track_changes,
   );
   static const _ItemSidebar _itemDecision = _ItemSidebar(
-    indice: 6,
-    label:  'Decisión y cierre',
-    icono:  Icons.task_alt_outlined,
+    indice: 7,
+    label: 'Decisión y cierre',
+    icono: Icons.task_alt_outlined,
   );
 
   @override
   Widget build(BuildContext context) {
-    // Determina si hay que mostrar un ítem temporal del flujo de evento.
-    final bool mostrarTemporalEvento   = itemActivo == 5;
-    final bool mostrarTemporalDecision = itemActivo == 6;
+    final bool mostrarTemporalEvento = itemActivo == 6;
+    final bool mostrarTemporalDecision = itemActivo == 7;
 
     return Container(
-      width:       160,
-      color:       kSidebarColor,
+      width: 160,
+      color: kSidebarColor,
       constraints: const BoxConstraints(minHeight: double.infinity),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          //  Etiqueta de sucursal 
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 20, 16, 12),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
             child: Text(
-              'SUCURSAL CENTRO',
-              style: TextStyle(
-                color:         Colors.white38,
-                fontSize:      10,
-                fontWeight:    FontWeight.w600,
+              nombreSucursal,
+              style: const TextStyle(
+                color: Colors.white38,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
                 letterSpacing: 1.2,
               ),
             ),
           ),
 
-          //  Ítems permanentes 
           for (final item in _itemsPermanentes)
             _FilaItem(
-              item:      item,
-              activo:    itemActivo == item.indice,
+              item: item,
+              activo: itemActivo == item.indice,
               onNavegar: onNavegar,
             ),
 
-          // ─ Ítem temporal de flujo de evento
           if (mostrarTemporalEvento || mostrarTemporalDecision) ...[
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 16, 16, 6),
               child: Text(
                 'OPERACIÓN ARGOS',
                 style: TextStyle(
-                  color:         Colors.white38,
-                  fontSize:      10,
-                  fontWeight:    FontWeight.w600,
+                  color: Colors.white38,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
                   letterSpacing: 1.2,
                 ),
               ),
             ),
             if (mostrarTemporalEvento)
-              _FilaItem(
-                item:   _itemEventos,
-                activo: true,
-              ),
+              const _FilaItem(item: _itemEventos, activo: true),
             if (mostrarTemporalDecision)
-              _FilaItem(
-                item:   _itemDecision,
-                activo: true,
-              ),
+              const _FilaItem(item: _itemDecision, activo: true),
           ],
 
           const Spacer(),
 
-          //  Estado de monitoreo 
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  children: [
-                    Icon(Icons.wifi, color: Colors.white38, size: 14),
-                  ],
+                  children: [Icon(Icons.wifi, color: Colors.white38, size: 14)],
                 ),
                 SizedBox(height: 4),
                 Text(
@@ -218,7 +245,6 @@ class _SidebarGerente extends StatelessWidget {
                   style: TextStyle(color: Colors.white54, fontSize: 11),
                 ),
                 SizedBox(height: 2),
-                // Mostrar fecha/hora actual en tiempo real
                 Text(
                   '31 oct 2026 · 18:42 h',
                   style: TextStyle(color: Colors.white38, fontSize: 11),
@@ -240,20 +266,16 @@ class _ItemSidebar {
     required this.icono,
   });
 
-  final int      indice;
-  final String   label;
+  final int indice;
+  final String label;
   final IconData icono;
 }
 
 class _FilaItem extends StatelessWidget {
-  const _FilaItem({
-    required this.item,
-    required this.activo,
-    this.onNavegar,
-  });
+  const _FilaItem({required this.item, required this.activo, this.onNavegar});
 
-  final _ItemSidebar               item;
-  final bool                       activo;
+  final _ItemSidebar item;
+  final bool activo;
   final void Function(int indice)? onNavegar;
 
   @override
@@ -264,12 +286,9 @@ class _FilaItem extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          // El ítem activo tiene fondo tenue y borde izquierdo azul.
           color: activo ? Colors.white.withAlpha(20) : Colors.transparent,
           border: activo
-              ? const Border(
-                  left: BorderSide(color: kBotonColor, width: 3),
-                )
+              ? const Border(left: BorderSide(color: kBotonColor, width: 3))
               : null,
         ),
         child: Row(
@@ -277,15 +296,15 @@ class _FilaItem extends StatelessWidget {
             Icon(
               item.icono,
               color: activo ? Colors.white : Colors.white54,
-              size:  16,
+              size: 16,
             ),
             const SizedBox(width: 10),
             Flexible(
               child: Text(
                 item.label,
                 style: TextStyle(
-                  color:      activo ? Colors.white : Colors.white54,
-                  fontSize:   13,
+                  color: activo ? Colors.white : Colors.white54,
+                  fontSize: 13,
                   fontWeight: activo ? FontWeight.w500 : FontWeight.normal,
                 ),
               ),

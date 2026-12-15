@@ -1,21 +1,24 @@
 import 'package:frontend/screens/gerente/agregar_camara_screen.dart';
 import 'package:frontend/screens/gerente/agregar_sensor_screen.dart';
 import 'package:frontend/screens/gerente/gerente_base_structure.dart';
+import 'package:frontend/services/gerente/monitoreo_service.dart';
 import 'package:frontend/state/controlador_sesion.dart';
 import 'package:frontend/widgets/argos_layout.dart';
 import 'package:material_ui/material_ui.dart';
 
-
+// Equipos de una zona: sensores conectados al API y cámaras pendientes.
 class EquiposZonaScreen extends StatefulWidget {
   const EquiposZonaScreen({
     super.key,
     required this.controlador,
+    required this.zonaId,
     required this.numeroZona,
     required this.nombreZona,
     required this.estadoZona,
   });
 
   final ControladorSesion controlador;
+  final int zonaId;
   final String numeroZona;
   final String nombreZona;
   final String estadoZona;
@@ -25,63 +28,110 @@ class EquiposZonaScreen extends StatefulWidget {
 }
 
 class _EquiposZonaScreenState extends State<EquiposZonaScreen> {
-  /// 0 = Sensores, 1 = Cámaras
-  int _tabActivo = 0;
+  late final MonitoreoService _service;
 
-  //Sensor que está siendo editado, null = ninguno
-  int? _indiceEditandoSensor;
+  int _tabActivo = 0;
+  bool _cargando = true;
+  String? _error;
+  List<Sensor> _sensores = [];
+
+  // Edición inline de sensor.
+  int? _idEditandoSensor;
   String _estadoEditandoSensor = 'Activo';
-  final _ctrlEtiqueta     = TextEditingController();
-  final _ctrlTipo         = TextEditingController();
+  final _ctrlEtiqueta = TextEditingController();
+  final _ctrlTipo = TextEditingController();
   final _ctrlIdentificador = TextEditingController();
+  final _ctrlDescripcion = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _service = MonitoreoService(
+      token: widget.controlador.token ?? '',
+      sucursalId: widget.controlador.sesion?.sucursalId ?? 0,
+    );
+    _cargar();
+  }
 
   @override
   void dispose() {
     _ctrlEtiqueta.dispose();
     _ctrlTipo.dispose();
     _ctrlIdentificador.dispose();
+    _ctrlDescripcion.dispose();
     super.dispose();
   }
 
-  void _iniciarEdicionSensor({
-    required int indice,
-    required String etiqueta,
-    required String tipo,
-    required String identificador,
-    String estado = 'Activo',
-  }) {
+  Future<void> _cargar() async {
     setState(() {
-      _indiceEditandoSensor   = indice;
-      _ctrlEtiqueta.text      = etiqueta;
-      _ctrlTipo.text          = tipo;
-      _ctrlIdentificador.text = identificador;
-      _estadoEditandoSensor   = estado;
+      _cargando = true;
+      _error = null;
+    });
+    try {
+      _sensores = await _service.listarSensores(widget.zonaId);
+    } on MonitoreoException catch (e) {
+      _error = e.mensaje;
+      _sensores = [];
+    } catch (_) {
+      _error = 'Ocurrió un error inesperado.';
+      _sensores = [];
+    }
+    if (mounted) setState(() => _cargando = false);
+  }
+
+  void _iniciarEdicionSensor(Sensor sensor) {
+    setState(() {
+      _idEditandoSensor = sensor.id;
+      _ctrlEtiqueta.text = sensor.etiqueta;
+      _ctrlTipo.text = sensor.tipo ?? '';
+      _ctrlIdentificador.text = sensor.identificadorSenal ?? '';
+      _ctrlDescripcion.text = sensor.descripcion;
+      _estadoEditandoSensor = sensor.estadoEtiqueta;
     });
   }
 
-  Future<void> _guardarEdicionSensor() async {
-    setState(() => _indiceEditandoSensor = null);
+  Future<void> _guardarEdicionSensor(Sensor sensor) async {
+    try {
+      await _service.actualizarSensor(
+        widget.zonaId,
+        sensor.id,
+        etiqueta: _ctrlEtiqueta.text,
+        tipo: _ctrlTipo.text,
+        identificadorSenal: _ctrlIdentificador.text,
+        descripcion: _ctrlDescripcion.text,
+        estado: _estadoEditandoSensor,
+      );
+    } on MonitoreoException catch (e) {
+      if (!mounted) return;
+      await ArgosDialogo.mostrar(
+        context,
+        titulo: 'No se pudo actualizar',
+        mensaje: e.mensaje,
+        tipo: TipoDialogoArgos.error,
+      );
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _idEditandoSensor = null);
     await ArgosDialogo.mostrar(
       context,
-      titulo:  'Sensor actualizado',
+      titulo: 'Sensor actualizado',
       mensaje: 'Los cambios del sensor fueron guardados correctamente.',
-      tipo:    TipoDialogoArgos.exito,
+      tipo: TipoDialogoArgos.exito,
     );
+    await _cargar();
   }
-
-  void _cancelarEdicionSensor() => setState(() => _indiceEditandoSensor = null);
 
   @override
   Widget build(BuildContext context) {
     return GerenteBaseStructure(
       controlador: widget.controlador,
-      itemActivo: 3,
+      itemActivo: 4,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Título y subtítulo 
             Text(
               'Equipos de la zona ${widget.numeroZona}',
               style: const TextStyle(
@@ -93,34 +143,39 @@ class _EquiposZonaScreenState extends State<EquiposZonaScreen> {
             const SizedBox(height: 4),
             Text(
               'Zona ${widget.nombreZona} · ${widget.estadoZona}',
-              style:
-                  const TextStyle(fontSize: 13, color: kTextoSecundario),
+              style: const TextStyle(fontSize: 13, color: kTextoSecundario),
             ),
             const SizedBox(height: 20),
 
-            // Tabs 
             _TabsSensoresCamaras(
+              sensores: _sensores.length,
               tabActivo: _tabActivo,
               onTabCambiado: (i) => setState(() => _tabActivo = i),
             ),
             const SizedBox(height: 20),
 
-            // Contenido según tab 
             if (_tabActivo == 0)
               _ContenidoSensores(
                 controlador: widget.controlador,
+                zonaId: widget.zonaId,
                 nombreZona: widget.nombreZona,
-                estadoZona: widget.estadoZona,
-                indiceEditandoSensor: _indiceEditandoSensor,
+                cargando: _cargando,
+                error: _error,
+                sensores: _sensores,
+                idEditandoSensor: _idEditandoSensor,
                 estadoEditandoSensor: _estadoEditandoSensor,
-                ctrlEtiqueta:        _ctrlEtiqueta,
-                ctrlTipo:            _ctrlTipo,
-                ctrlIdentificador:   _ctrlIdentificador,
-                onIniciarEdicion:    _iniciarEdicionSensor,
-                onGuardarEdicion:    _guardarEdicionSensor,
-                onCancelarEdicion:   _cancelarEdicionSensor,
+                ctrlEtiqueta: _ctrlEtiqueta,
+                ctrlTipo: _ctrlTipo,
+                ctrlIdentificador: _ctrlIdentificador,
+                ctrlDescripcion: _ctrlDescripcion,
+                onIniciarEdicion: _iniciarEdicionSensor,
+                onGuardarEdicion: _guardarEdicionSensor,
+                onCancelarEdicion: () =>
+                    setState(() => _idEditandoSensor = null),
                 onEstadoSensorCambiado: (v) {
-                  if (v != null) setState(() => _estadoEditandoSensor = v);
+                  if (v != null) {
+                    setState(() => _estadoEditandoSensor = v);
+                  }
                 },
               )
             else
@@ -132,7 +187,6 @@ class _EquiposZonaScreenState extends State<EquiposZonaScreen> {
               ),
             const SizedBox(height: 16),
 
-            // Botón volver 
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text(
@@ -147,13 +201,15 @@ class _EquiposZonaScreenState extends State<EquiposZonaScreen> {
   }
 }
 
-//Tabs de sensores y camaras
+// Tabs de sensores y cámaras con su conteo real.
 class _TabsSensoresCamaras extends StatelessWidget {
   const _TabsSensoresCamaras({
+    required this.sensores,
     required this.tabActivo,
     required this.onTabCambiado,
   });
 
+  final int sensores;
   final int tabActivo;
   final ValueChanged<int> onTabCambiado;
 
@@ -161,14 +217,14 @@ class _TabsSensoresCamaras extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        _BotoTab(
-          label: 'Sensores (1)',
+        _BotonTab(
+          label: 'Sensores ($sensores)',
           activo: tabActivo == 0,
           onTap: () => onTabCambiado(0),
         ),
         const SizedBox(width: 8),
-        _BotoTab(
-          label: 'Cámaras (0)',
+        _BotonTab(
+          label: 'Cámaras',
           activo: tabActivo == 1,
           onTap: () => onTabCambiado(1),
         ),
@@ -178,8 +234,8 @@ class _TabsSensoresCamaras extends StatelessWidget {
 }
 
 // Botón individual que actúa como tab.
-class _BotoTab extends StatelessWidget {
-  const _BotoTab({
+class _BotonTab extends StatelessWidget {
+  const _BotonTab({
     required this.label,
     required this.activo,
     required this.onTap,
@@ -217,84 +273,80 @@ class _BotoTab extends StatelessWidget {
   }
 }
 
-//Tab sensor
+// Tab de sensores con alta, edición y estado.
 class _ContenidoSensores extends StatelessWidget {
   const _ContenidoSensores({
     required this.controlador,
+    required this.zonaId,
     required this.nombreZona,
-    required this.estadoZona,
-    required this.indiceEditandoSensor,
+    required this.cargando,
+    required this.error,
+    required this.sensores,
+    required this.idEditandoSensor,
     required this.estadoEditandoSensor,
     required this.ctrlEtiqueta,
     required this.ctrlTipo,
     required this.ctrlIdentificador,
+    required this.ctrlDescripcion,
     required this.onIniciarEdicion,
     required this.onGuardarEdicion,
     required this.onCancelarEdicion,
     required this.onEstadoSensorCambiado,
   });
 
-  final ControladorSesion  controlador;
-  final String             nombreZona;
-  final String             estadoZona;
-  final int?               indiceEditandoSensor;
-  final String             estadoEditandoSensor;
+  final ControladorSesion controlador;
+  final int zonaId;
+  final String nombreZona;
+  final bool cargando;
+  final String? error;
+  final List<Sensor> sensores;
+  final int? idEditandoSensor;
+  final String estadoEditandoSensor;
   final TextEditingController ctrlEtiqueta;
   final TextEditingController ctrlTipo;
   final TextEditingController ctrlIdentificador;
-  final void Function({
-    required int    indice,
-    required String etiqueta,
-    required String tipo,
-    required String identificador,
-    String          estado,
-  }) onIniciarEdicion;
-  final Future<void> Function() onGuardarEdicion;
-  final VoidCallback             onCancelarEdicion;
-  final ValueChanged<String?>    onEstadoSensorCambiado;
+  final TextEditingController ctrlDescripcion;
+  final void Function(Sensor) onIniciarEdicion;
+  final Future<void> Function(Sensor) onGuardarEdicion;
+  final VoidCallback onCancelarEdicion;
+  final ValueChanged<String?> onEstadoSensorCambiado;
 
   static InputDecoration _inputDeco(String hint) => InputDecoration(
-        hintText: hint,
-        hintStyle:
-            const TextStyle(color: Color(0xFFADB5BD), fontSize: 13),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        isDense: true,
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
-          borderSide: const BorderSide(color: Color(0xFFCED4DA)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
-          borderSide: const BorderSide(color: kBotonColor, width: 1.5),
-        ),
-        filled: true,
-        fillColor: Colors.white,
-      );
+    hintText: hint,
+    hintStyle: const TextStyle(color: Color(0xFFADB5BD), fontSize: 13),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    isDense: true,
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(6),
+      borderSide: const BorderSide(color: Color(0xFFCED4DA)),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(6),
+      borderSide: const BorderSide(color: kBotonColor, width: 1.5),
+    ),
+    filled: true,
+    fillColor: Colors.white,
+  );
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Botón agregar sensor
         ElevatedButton(
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => AgregarSensorScreen(
                 controlador: controlador,
+                zonaId: zonaId,
                 nombreZona: nombreZona,
-                estadoZona: estadoZona,
               ),
             ),
           ),
           style: ElevatedButton.styleFrom(
             backgroundColor: kBotonColor,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: 12,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             elevation: 1,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(6),
@@ -307,7 +359,6 @@ class _ContenidoSensores extends StatelessWidget {
         ),
         const SizedBox(height: 16),
 
-        // Tabla de sensores
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(24),
@@ -329,237 +380,254 @@ class _ContenidoSensores extends StatelessWidget {
               ),
               const SizedBox(height: 16),
 
-              // Encabezados
               const Row(
                 children: [
-                  Expanded(
-                    flex: 3,
-                    child: Text(
-                      'Sensor',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: kTextoSecundario,
-                      ),
-                    ),
-                  ),
+                  Expanded(flex: 3, child: Text('Sensor', style: _encabezado)),
+                  Expanded(flex: 2, child: Text('Tipo', style: _encabezado)),
                   Expanded(
                     flex: 2,
-                    child: Text(
-                      'Tipo',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: kTextoSecundario,
-                      ),
-                    ),
+                    child: Text('Identificador', style: _encabezado),
                   ),
+                  Expanded(flex: 2, child: Text('Estado', style: _encabezado)),
                   Expanded(
                     flex: 2,
-                    child: Text(
-                      'Identificador',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: kTextoSecundario,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      'Estado',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: kTextoSecundario,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      'Acciones',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: kTextoSecundario,
-                      ),
-                    ),
+                    child: Text('Acciones', style: _encabezado),
                   ),
                 ],
               ),
               const Divider(height: 16),
 
-              // Sensor de movimiento
-              if (indiceEditandoSensor == 0)
-                // edición 
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: TextFormField(
-                          controller: ctrlEtiqueta,
-                          style: const TextStyle(fontSize: 13),
-                          decoration: _inputDeco('Etiqueta'),
-                        ),
-                      ),
+              if (cargando)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (error != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    error!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFFDC2626),
                     ),
-                    Expanded(
-                      flex: 2,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: TextFormField(
-                          controller: ctrlTipo,
-                          style: const TextStyle(fontSize: 13),
-                          decoration: _inputDeco('Tipo'),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: TextFormField(
-                          controller: ctrlIdentificador,
-                          style: const TextStyle(fontSize: 13),
-                          decoration: _inputDeco('Identificador'),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: DropdownButtonFormField<String>(
-                          initialValue: estadoEditandoSensor,
-                          decoration: _inputDeco('Estado'),
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF111827)),
-                          items: ['Activo', 'Inactivo', 'Mantenimiento', 'Eliminado']
-                              .map((op) => DropdownMenuItem(value: op, child: Text(op)))
-                              .toList(),
-                          onChanged: onEstadoSensorCambiado,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Wrap(
-                        spacing: 6,
-                        children: [
-                          ElevatedButton(
-                            onPressed: onGuardarEdicion,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: kBotonColor,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6,
-                              ),
-                              elevation: 1,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                            ),
-                            child: const Text('Guardar',
-                                style: TextStyle(fontSize: 12)),
-                          ),
-                          OutlinedButton(
-                            onPressed: onCancelarEdicion,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF374151),
-                              side: const BorderSide(
-                                  color: Color(0xFFD1D5DB)),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                            ),
-                            child: const Text('Cancelar',
-                                style: TextStyle(fontSize: 12)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
+                )
+              else if (sensores.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    'Esta zona todavía no tiene sensores registrados.',
+                    style: TextStyle(fontSize: 13, color: kTextoSecundario),
+                  ),
                 )
               else
-                // lectura 
-                Row(
-                  children: [
-                    const Expanded(
-                      flex: 3,
-                      child: Text(
-                        'Sensor de movimiento',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF111827),
+                for (int i = 0; i < sensores.length; i++) ...[
+                  if (i > 0) const Divider(height: 12),
+                  if (idEditandoSensor == sensores[i].id)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: TextFormField(
+                                  controller: ctrlEtiqueta,
+                                  style: const TextStyle(fontSize: 13),
+                                  decoration: _inputDeco('Etiqueta'),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: TextFormField(
+                                  controller: ctrlTipo,
+                                  style: const TextStyle(fontSize: 13),
+                                  decoration: _inputDeco('Tipo'),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: TextFormField(
+                                  controller: ctrlIdentificador,
+                                  style: const TextStyle(fontSize: 13),
+                                  decoration: _inputDeco('Identificador'),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: estadoEditandoSensor,
+                                  decoration: _inputDeco('Estado'),
+                                  style: const TextStyle(fontSize: 13),
+                                  items: ['Activo', 'Inactivo', 'Mantenimiento']
+                                      .map(
+                                        (op) => DropdownMenuItem(
+                                          value: op,
+                                          child: Text(op),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: onEstadoSensorCambiado,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Wrap(
+                                spacing: 6,
+                                children: [
+                                  ElevatedButton(
+                                    onPressed: () =>
+                                        onGuardarEdicion(sensores[i]),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: kBotonColor,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      elevation: 1,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Guardar',
+                                      style: TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                  OutlinedButton(
+                                    onPressed: onCancelarEdicion,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFF374151),
+                                      side: const BorderSide(
+                                        color: Color(0xFFD1D5DB),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Cancelar',
+                                      style: TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ),
-                    const Expanded(
-                      flex: 2,
-                      child: Text(
-                        'Movimiento',
-                        style: TextStyle(fontSize: 13, color: kTextoSecundario),
-                      ),
-                    ),
-                    const Expanded(
-                      flex: 2,
-                      child: Text(
-                        '5-04',
-                        style: TextStyle(fontSize: 13, color: kTextoSecundario),
-                      ),
-                    ),
-                    const Expanded(
-                      flex: 2,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: BadgeVerde(texto: 'Activo'),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: OutlinedButton(
-                        onPressed: () => onIniciarEdicion(
-                          indice:       0,
-                          etiqueta:     'Sensor de movimiento',
-                          tipo:         'Movimiento',
-                          identificador: '5-04',
-                          estado:       'Activo',
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          controller: ctrlDescripcion,
+                          style: const TextStyle(fontSize: 13),
+                          maxLines: 2,
+                          decoration: _inputDeco('Descripción'),
                         ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF374151),
-                          side: const BorderSide(color: Color(0xFFD1D5DB)),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
+                      ],
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            sensores[i].etiqueta,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF111827),
+                            ),
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(6),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            sensores[i].tipo ?? '—',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: kTextoSecundario,
+                            ),
                           ),
                         ),
-                        child: const Text(
-                          'Editar',
-                          style: TextStyle(fontSize: 12),
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            sensores[i].identificadorSenal ?? '—',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: kTextoSecundario,
+                            ),
+                          ),
                         ),
-                      ),
+                        Expanded(
+                          flex: 2,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: switch (sensores[i].estado) {
+                              'activo' => const BadgeVerde(texto: 'Activo'),
+                              'mantenimiento' => const BadgeAmarillo(
+                                texto: 'Mantenimiento',
+                              ),
+                              _ => const BadgeRojo(texto: 'Inactivo'),
+                            },
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: OutlinedButton(
+                            onPressed: () => onIniciarEdicion(sensores[i]),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF374151),
+                              side: const BorderSide(color: Color(0xFFD1D5DB)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                            child: const Text(
+                              'Editar',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                ],
             ],
           ),
         ),
       ],
     );
   }
+
+  static const TextStyle _encabezado = TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight.w700,
+    color: kTextoSecundario,
+  );
 }
 
-//Tabs de camaras
+// Tab de cámaras: la integración queda pendiente en el API.
 class _ContenidoCamaras extends StatelessWidget {
   const _ContenidoCamaras({
     required this.controlador,
@@ -578,7 +646,6 @@ class _ContenidoCamaras extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Agregar cámara
         ElevatedButton(
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute(
@@ -592,10 +659,7 @@ class _ContenidoCamaras extends StatelessWidget {
           style: ElevatedButton.styleFrom(
             backgroundColor: kBotonColor,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: 12,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             elevation: 1,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(6),
@@ -608,7 +672,6 @@ class _ContenidoCamaras extends StatelessWidget {
         ),
         const SizedBox(height: 16),
 
-        // Estado vacío
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
@@ -627,7 +690,7 @@ class _ContenidoCamaras extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Esta zona todavía no tiene cámaras.',
+                'Integración de cámaras próximamente.',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
@@ -637,8 +700,9 @@ class _ContenidoCamaras extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Agrega una cámara para asociar su transmisión '
-                'a la zona $numeroZona · $nombreZona.',
+                'El API todavía no expone las rutas de cámaras de la zona '
+                '$numeroZona · $nombreZona. Cuando existan, aquí se listarán, '
+                'crearán y editarán.',
                 style: const TextStyle(
                   fontSize: 13,
                   color: kTextoSecundario,

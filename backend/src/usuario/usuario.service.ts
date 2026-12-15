@@ -10,8 +10,7 @@ import {
   AlcancePermisoUsuario,
   EstadoUsuario,
   RolUsuario,
-} from '@backend/generated/prisma/enums';
-import { obtenerPermisosPorRol } from '@src/autorizacion/matriz-permisos';
+} from '@backend/generated/prisma/enums';import { obtenerPermisosPorRol } from '@src/autorizacion/matriz-permisos';
 import * as bcrypt from 'bcryptjs';
 import { CrearAdministradorDto } from './dto/crear-administrador.dto';
 import { CrearGerenteDto } from './dto/crear-gerente.dto';
@@ -38,7 +37,7 @@ export class UsuarioService {
     const sucursalId: number | null = solicitud?.sesion?.sucursalId ?? null;
 
     if (!rol || !alcance || rol === RolUsuario.operador) {
-      throw new ForbiddenException('No tienes permisos para realizar esta acción.');
+      throw new ForbiddenException('No tienes permisos para realizar esta acciÃ³n.');
     }
 
     if (alcance === AlcancePermisoUsuario.asignado) {
@@ -71,7 +70,7 @@ export class UsuarioService {
     });
 
     if (duplicado) {
-      throw new ConflictException('Ya existe una cuenta con ese número de control.');
+      throw new ConflictException('Ya existe una cuenta con ese nÃºmero de control.');
     }
 
     if (params.sucursalId !== null) {
@@ -178,7 +177,7 @@ export class UsuarioService {
         dto.sucursalId !== actor.sucursalId
       ) {
         throw new ForbiddenException(
-          'No puedes asignar un operador a una sucursal distinta a la de tu sesión.',
+          'No puedes asignar un operador a una sucursal distinta a la de tu sesiÃ³n.',
         );
       }
       sucursalIdFinal = actor.sucursalId!;
@@ -339,5 +338,51 @@ export class UsuarioService {
             vigente: false,
           },
     };
+    }
+
+  /**
+   * Activa o desactiva una cuenta operador dentro del alcance del actor.
+   * El estado bloqueado queda fuera: lo gestiona el control de intentos
+   * fallidos de autenticacion y su desbloqueo manual, no esta edicion.
+   */
+  async actualizarEstado(
+    id: number,
+    estado: 'activo' | 'inactivo',
+    solicitud: any,
+  ) {
+    const actor = this.validarActorYAlcance(solicitud, true);
+    const condicionAlcance = this.construirCondicionAlcance(
+      actor.alcance,
+      actor.sucursalId,
+    );
+
+    const usuario = await db.usuario.findFirst({
+      where: { AND: [{ id }, condicionAlcance] },
+      select: { id: true, rol: true, estado: true },
+    });
+
+    if (!usuario) {
+      throw new NotFoundException('Cuenta de usuario no encontrada.');
+    }
+    // El alcance ya limita al gerente a operadores de su sucursal; para el
+    // administrador global se exige igualmente administrar solo operadores.
+    if (usuario.rol !== RolUsuario.operador) {
+      throw new ForbiddenException(
+        'Solo se administra el estado de cuentas de operadores.',
+      );
+    }
+    if (usuario.estado === EstadoUsuario.bloqueado) {
+      throw new ConflictException(
+        'La cuenta esta bloqueada; resuelva el bloqueo antes de cambiar su estado.',
+      );
+    }
+
+    const ahora = new Date();
+    await db.usuario.update({
+      where: { id },
+      data: { estado, actualizado: ahora },
+    });
+
+    return { id, estado, actualizado: ahora };
   }
 }

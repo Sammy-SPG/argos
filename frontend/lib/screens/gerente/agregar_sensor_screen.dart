@@ -1,33 +1,37 @@
 import 'package:frontend/screens/gerente/gerente_base_structure.dart';
+import 'package:frontend/services/gerente/monitoreo_service.dart';
 import 'package:frontend/state/controlador_sesion.dart';
 import 'package:frontend/widgets/argos_layout.dart';
 import 'package:material_ui/material_ui.dart';
 
-//Principal
+// Alta de un sensor en la zona indicada.
 class AgregarSensorScreen extends StatefulWidget {
   const AgregarSensorScreen({
     super.key,
     required this.controlador,
+    required this.zonaId,
     required this.nombreZona,
-    required this.estadoZona,
   });
 
   final ControladorSesion controlador;
+  final int zonaId;
   final String nombreZona;
-  final String estadoZona;
 
   @override
   State<AgregarSensorScreen> createState() => _AgregarSensorScreenState();
 }
 
 class _AgregarSensorScreenState extends State<AgregarSensorScreen> {
-  final TextEditingController _etiqueta       = TextEditingController();
-  final TextEditingController _identificador  = TextEditingController();
-  final TextEditingController _numeroSerie    = TextEditingController();
+  late final MonitoreoService _service;
+
+  final TextEditingController _etiqueta = TextEditingController();
+  final TextEditingController _identificador = TextEditingController();
+  final TextEditingController _numeroSerie = TextEditingController();
+  final TextEditingController _descripcion = TextEditingController();
 
   final _formKey = GlobalKey<FormState>();
 
-  String _tipoSensor   = 'Movimiento';
+  String _tipoSensor = 'Movimiento';
   String _estadoSensor = 'Activo';
 
   static const List<String> _opcionesTipo = [
@@ -46,24 +50,72 @@ class _AgregarSensorScreenState extends State<AgregarSensorScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _service = MonitoreoService(
+      token: widget.controlador.token ?? '',
+      sucursalId: widget.controlador.sesion?.sucursalId ?? 0,
+    );
+  }
+
+  @override
   void dispose() {
     _etiqueta.dispose();
     _identificador.dispose();
     _numeroSerie.dispose();
+    _descripcion.dispose();
     super.dispose();
+  }
+
+  Future<void> _guardar() async {
+    if (!_formKey.currentState!.validate()) return;
+    final confirmado = await ArgosDialogo.mostrarConfirmacion(
+      context,
+      titulo: '¿Guardar sensor?',
+      mensaje: 'El sensor quedará asociado a la zona ${widget.nombreZona}.',
+    );
+    if (!mounted || !confirmado) return;
+
+    try {
+      await _service.crearSensor(
+        widget.zonaId,
+        tipo: _tipoSensor,
+        etiqueta: _etiqueta.text,
+        descripcion: _descripcion.text,
+        identificadorSenal: _identificador.text,
+        numeroSerie: _numeroSerie.text,
+        estado: _estadoSensor,
+      );
+    } on MonitoreoException catch (e) {
+      if (!mounted) return;
+      await ArgosDialogo.mostrar(
+        context,
+        titulo: 'No se pudo guardar',
+        mensaje: e.mensaje,
+        tipo: TipoDialogoArgos.error,
+      );
+      return;
+    }
+    if (!mounted) return;
+    await ArgosDialogo.mostrar(
+      context,
+      titulo: 'Sensor guardado',
+      mensaje: 'El sensor fue registrado correctamente.',
+      tipo: TipoDialogoArgos.exito,
+    );
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     return GerenteBaseStructure(
       controlador: widget.controlador,
-      itemActivo: 3,
+      itemActivo: 4,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Título y subtítulo 
             const Text(
               'Agregar sensor',
               style: TextStyle(
@@ -74,20 +126,17 @@ class _AgregarSensorScreenState extends State<AgregarSensorScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Zona ${widget.nombreZona} · ${widget.estadoZona}',
-              style: const TextStyle(
-                fontSize: 13,
-                color: kTextoSecundario,
-              ),
+              'Zona ${widget.nombreZona}',
+              style: const TextStyle(fontSize: 13, color: kTextoSecundario),
             ),
             const SizedBox(height: 20),
 
-            // Formulario 
             _TarjetaDatosSensor(
               formKey: _formKey,
               etiqueta: _etiqueta,
               identificador: _identificador,
               numeroSerie: _numeroSerie,
+              descripcion: _descripcion,
               tipoSensor: _tipoSensor,
               estadoSensor: _estadoSensor,
               opcionesTipo: _opcionesTipo,
@@ -99,6 +148,7 @@ class _AgregarSensorScreenState extends State<AgregarSensorScreen> {
               onEstadoCambiado: (v) {
                 if (v != null) setState(() => _estadoSensor = v);
               },
+              onGuardar: _guardar,
             ),
           ],
         ),
@@ -107,13 +157,14 @@ class _AgregarSensorScreenState extends State<AgregarSensorScreen> {
   }
 }
 
-// Datos del sensor
+// Datos del sensor nuevo.
 class _TarjetaDatosSensor extends StatelessWidget {
   const _TarjetaDatosSensor({
     required this.formKey,
     required this.etiqueta,
     required this.identificador,
     required this.numeroSerie,
+    required this.descripcion,
     required this.tipoSensor,
     required this.estadoSensor,
     required this.opcionesTipo,
@@ -121,12 +172,14 @@ class _TarjetaDatosSensor extends StatelessWidget {
     required this.nombreZona,
     required this.onTipoCambiado,
     required this.onEstadoCambiado,
+    required this.onGuardar,
   });
 
-  final GlobalKey<FormState>  formKey;
+  final GlobalKey<FormState> formKey;
   final TextEditingController etiqueta;
   final TextEditingController identificador;
   final TextEditingController numeroSerie;
+  final TextEditingController descripcion;
   final String tipoSensor;
   final String estadoSensor;
   final List<String> opcionesTipo;
@@ -134,6 +187,7 @@ class _TarjetaDatosSensor extends StatelessWidget {
   final String nombreZona;
   final ValueChanged<String?> onTipoCambiado;
   final ValueChanged<String?> onEstadoCambiado;
+  final VoidCallback onGuardar;
 
   static String? _validarObligatorio(String? value) {
     if (value == null || value.trim().isEmpty) {
@@ -143,9 +197,7 @@ class _TarjetaDatosSensor extends StatelessWidget {
   }
 
   static String? _validarIdentificador(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Este campo es obligatorio.';
-    }
+    if (value == null || value.trim().isEmpty) return null;
     if (!RegExp(r'^[a-zA-Z0-9\-]+$').hasMatch(value.trim())) {
       return 'Solo se permiten letras, números y guiones.';
     }
@@ -176,7 +228,6 @@ class _TarjetaDatosSensor extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-
             Text(
               'Asocia el sensor a la zona $nombreZona. '
               'Revisa su identificador antes de guardar.',
@@ -188,7 +239,6 @@ class _TarjetaDatosSensor extends StatelessWidget {
             ),
             const SizedBox(height: 20),
 
-            // Etiqueta y Tipo de sensor
             Row(
               children: [
                 Expanded(
@@ -214,13 +264,11 @@ class _TarjetaDatosSensor extends StatelessWidget {
             ),
             const SizedBox(height: 14),
 
-            // Identificador de señales y Número de serie
             Row(
               children: [
                 Expanded(
                   child: _CampoTexto(
-                    label: 'Identificador de señales',
-                    requerido: true,
+                    label: 'Identificador de señales (opcional)',
                     controller: identificador,
                     hint: 'Ej. 5-04',
                     validator: _validarIdentificador,
@@ -238,7 +286,15 @@ class _TarjetaDatosSensor extends StatelessWidget {
             ),
             const SizedBox(height: 14),
 
-            // Estado
+            _CampoTexto(
+              label: 'Descripción',
+              requerido: true,
+              controller: descripcion,
+              hint: 'Qué vigila este sensor dentro de la zona',
+              validator: _validarObligatorio,
+            ),
+            const SizedBox(height: 14),
+
             _CampoDropdown(
               label: 'Estado',
               requerido: true,
@@ -248,34 +304,12 @@ class _TarjetaDatosSensor extends StatelessWidget {
             ),
             const SizedBox(height: 24),
 
-            // Botones
             Wrap(
               spacing: 12,
               runSpacing: 10,
               children: [
-                // Guardar sensor
                 ElevatedButton(
-                  onPressed: () async {
-                    if (!formKey.currentState!.validate()) return;
-                    final confirmado = await ArgosDialogo.mostrarConfirmacion(
-                      context,
-                      titulo: '¿Guardar sensor?',
-                      mensaje:
-                          'El sensor quedará asociado a la zona $nombreZona.',
-                    );
-                    if (!context.mounted) return;
-                    if (confirmado) {
-                      // llamar al API para guardar el sensor
-                      await ArgosDialogo.mostrar(
-                        context,
-                        titulo: 'Sensor guardado',
-                        mensaje: 'El sensor fue registrado correctamente.',
-                        tipo: TipoDialogoArgos.exito,
-                      );
-                      if (!context.mounted) return;
-                      Navigator.of(context).pop();
-                    }
-                  },
+                  onPressed: onGuardar,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: kBotonColor,
                     foregroundColor: Colors.white,
@@ -290,14 +324,9 @@ class _TarjetaDatosSensor extends StatelessWidget {
                   ),
                   child: const Text(
                     'Guardar sensor',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                 ),
-
-                // Cancelar
                 TextButton(
                   onPressed: () async {
                     final confirmado = await ArgosDialogo.mostrarConfirmacion(
@@ -306,8 +335,9 @@ class _TarjetaDatosSensor extends StatelessWidget {
                       mensaje: 'Se perderán los datos ingresados.',
                       tipo: TipoDialogoArgos.cancelado,
                     );
-                    if (!context.mounted) return;
-                    if (confirmado) Navigator.of(context).pop();
+                    if (context.mounted && confirmado) {
+                      Navigator.of(context).pop();
+                    }
                   },
                   style: TextButton.styleFrom(
                     foregroundColor: kTextoSecundario,
@@ -327,7 +357,7 @@ class _TarjetaDatosSensor extends StatelessWidget {
   }
 }
 
-//Formularios
+// Campos reutilizables.
 class _CampoTexto extends StatelessWidget {
   const _CampoTexto({
     required this.label,
@@ -369,14 +399,11 @@ class _CampoTexto extends StatelessWidget {
         const SizedBox(height: 6),
         TextFormField(
           controller: controller,
-          validator:  validator,
+          validator: validator,
           style: const TextStyle(fontSize: 14, color: Color(0xFF111827)),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(
-              color: Color(0xFFADB5BD),
-              fontSize: 14,
-            ),
+            hintStyle: const TextStyle(color: Color(0xFFADB5BD), fontSize: 14),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 12,
               vertical: 12,
@@ -450,8 +477,7 @@ class _CampoDropdown extends StatelessWidget {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(6),
-              borderSide:
-                  const BorderSide(color: kBotonColor, width: 1.5),
+              borderSide: const BorderSide(color: kBotonColor, width: 1.5),
             ),
             filled: true,
             fillColor: Colors.white,

@@ -15,6 +15,7 @@
     "seed:sucursales": "tsx scripts/seeds/sucursales-iniciales.ts",
     "seed:usuarios-sucursales": "tsx scripts/seeds/usuarios-sucursales.ts",
     "seed:permisos": "tsx scripts/seeds/permisos-usuarios.ts",
+    "sesiones:limpiar": "tsx scripts/limpiar-sesiones.ts",
     "jwt:generar": "tsx scripts/generar-jwt.ts",
     "redis:up": "docker compose -f compose.redis.yaml up -d --wait redis",
     "redis:down": "docker compose -f compose.redis.yaml down",

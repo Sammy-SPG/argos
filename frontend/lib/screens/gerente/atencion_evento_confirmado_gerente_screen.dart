@@ -17,7 +17,7 @@ class AtencionEventoConfirmadoGerenteScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return GerenteBaseStructure(
       controlador: controlador,
-      itemActivo:  5,
+      itemActivo: 6,
       child: _AreaContenido(controlador: controlador),
     );
   }
@@ -44,9 +44,9 @@ class _AreaContenido extends StatelessWidget {
           const Text(
             'Atención del evento',
             style: TextStyle(
-              fontSize:   28,
+              fontSize: 28,
               fontWeight: FontWeight.bold,
-              color:      Color(0xFF111827),
+              color: Color(0xFF111827),
             ),
           ),
           const SizedBox(height: 4),
@@ -63,17 +63,20 @@ class _AreaContenido extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color:        const Color(0xFFEFF6FF),
+              color: const Color(0xFFEFF6FF),
               borderRadius: BorderRadius.circular(8),
-              border:       Border.all(color: const Color(0xFFBFDBFE)),
+              border: Border.all(color: const Color(0xFFBFDBFE)),
             ),
             child: const Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
                   padding: EdgeInsets.only(top: 1),
-                  child: Icon(Icons.info_outline,
-                      color: Color(0xFF2563EB), size: 16),
+                  child: Icon(
+                    Icons.info_outline,
+                    color: Color(0xFF2563EB),
+                    size: 16,
+                  ),
                 ),
                 SizedBox(width: 10),
                 Expanded(
@@ -83,8 +86,8 @@ class _AreaContenido extends StatelessWidget {
                     'para que otra persona tome la atención.',
                     style: TextStyle(
                       fontSize: 13,
-                      color:    Color(0xFF1D4ED8),
-                      height:   1.5,
+                      color: Color(0xFF1D4ED8),
+                      height: 1.5,
                     ),
                   ),
                 ),
@@ -101,9 +104,9 @@ class _AreaContenido extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color:        Colors.white,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(10),
-              border:       Border.all(color: const Color(0xFFE5E7EB)),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -111,9 +114,9 @@ class _AreaContenido extends StatelessWidget {
                 const Text(
                   'Evento 1042 · Intrusión',
                   style: TextStyle(
-                    fontSize:   20,
+                    fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color:      Color(0xFF111827),
+                    color: Color(0xFF111827),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -138,14 +141,17 @@ class _AreaContenido extends StatelessWidget {
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => AtencionEventoGerenteScreen(
-                              controlador: controlador),
+                            controlador: controlador,
+                          ),
                         ),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: kBotonColor,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 10),
+                          horizontal: 20,
+                          vertical: 10,
+                        ),
                         elevation: 1,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(6),
@@ -154,7 +160,9 @@ class _AreaContenido extends StatelessWidget {
                       child: const Text(
                         'Tomar atención',
                         style: TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w600),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -164,7 +172,9 @@ class _AreaContenido extends StatelessWidget {
                         foregroundColor: const Color(0xFF374151),
                         side: const BorderSide(color: Color(0xFFD1D5DB)),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 10),
+                          horizontal: 20,
+                          vertical: 10,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(6),
                         ),

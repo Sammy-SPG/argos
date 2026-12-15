@@ -52,7 +52,7 @@ class _AtencionEventoGerenteScreenState
   Widget build(BuildContext context) {
     return GerenteBaseStructure(
       controlador: widget.controlador,
-      itemActivo:  5,
+      itemActivo: 6,
       child: _AreaContenido(
         controlador:     widget.controlador,
         indiceCamara:    _indiceCamara,

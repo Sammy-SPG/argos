@@ -1,4 +1,4 @@
-
+import 'package:frontend/screens/administrador/inicio_admin_screen.dart';
 import 'package:frontend/screens/gerente/inicio_gerente_screen.dart';
 import 'package:frontend/screens/home_screen.dart';
 import 'package:frontend/screens/login_screen.dart';
@@ -28,7 +28,6 @@ class ArgosApp extends StatelessWidget {
   }
 }
 
-
 class InheritedControladorSesion extends InheritedNotifier<ControladorSesion> {
   const InheritedControladorSesion({
     super.key,
@@ -36,11 +35,9 @@ class InheritedControladorSesion extends InheritedNotifier<ControladorSesion> {
     required super.child,
   }) : super(notifier: controlador);
 
-
-  static ControladorSesion de(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<InheritedControladorSesion>()!
-          .notifier!;
+  static ControladorSesion de(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<InheritedControladorSesion>()!
+      .notifier!;
 }
 
 // Elige la pantalla según el estado y el rol de la sesión.
@@ -52,14 +49,18 @@ class _RaizNavegacion extends StatelessWidget {
     final controlador = InheritedControladorSesion.de(context);
 
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 250),
+      duration: const Duration(milliseconds: 180),
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
       child: switch (controlador.estado) {
-        EstadoSesion.verificando => const _PantallaCarga(key: ValueKey('carga')),
-        EstadoSesion.sinSesion   => LoginScreen(
-            key:         const ValueKey('login'),
-            controlador: controlador,
-          ),
-        EstadoSesion.conSesion   => _pantallaSegunRol(controlador),
+        EstadoSesion.verificando => const _PantallaCarga(
+          key: ValueKey('carga'),
+        ),
+        EstadoSesion.sinSesion => LoginScreen(
+          key: const ValueKey('login'),
+          controlador: controlador,
+        ),
+        EstadoSesion.conSesion => _pantallaSegunRol(controlador),
       },
     );
   }
@@ -69,18 +70,23 @@ class _RaizNavegacion extends StatelessWidget {
     switch (controlador.sesion?.rol) {
       case 'operador':
         return AvisoEventoScreen(
-          key:         const ValueKey('operador'),
+          key: const ValueKey('operador'),
           controlador: controlador,
         );
       case 'gerente':
         return InicioGerenteScreen(
-          key:         const ValueKey('gerente'),
+          key: const ValueKey('gerente'),
           controlador: controlador,
         );
-      // TODO: Administrador
+      case 'administrador':
+        return InicioAdminScreen(
+          key: const ValueKey('admin'),
+          controlador: controlador,
+        );
+      // TODO: HomeScreen queda como fallback
       default:
         return HomeScreen(
-          key:         const ValueKey('home'),
+          key: const ValueKey('home'),
           controlador: controlador,
         );
     }
@@ -92,7 +98,6 @@ class _PantallaCarga extends StatelessWidget {
   const _PantallaCarga({super.key});
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+  Widget build(BuildContext context) =>
+      const Scaffold(body: Center(child: CircularProgressIndicator()));
 }

@@ -22,17 +22,17 @@ class AtencionEventoConfirmadoScreen extends StatelessWidget {
     final nombre        = controlador.sesion?.nombre        ?? 'Operador';
     final apellido      = controlador.sesion?.apellido      ?? '';
     final numeroControl = controlador.sesion?.numeroControl ?? '';
-    final etiquetaNavbar = '$nombre $apellido · $numeroControl';
+    final etiquetaNavbar = '$nombre $apellido Â· $numeroControl';
 
     return Scaffold(
       backgroundColor: kFondoColor,
-      body: Column(
+      body: SafeArea(child: Column(
         children: [
           ArgosNavbar(
             nombreUsuario:  etiquetaNavbar,
             onCerrarSesion: () => _cerrarSesion(context),
           ),
-          const ArgosSubNavbar(texto: 'Operador · Sucursal Centro'),
+          const ArgosSubNavbar(texto: 'Operador Â· Sucursal Centro'),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -47,6 +47,7 @@ class AtencionEventoConfirmadoScreen extends StatelessWidget {
           const ArgosFooter(),
         ],
       ),
+    ),
     );
   }
 }
@@ -91,7 +92,7 @@ class _Sidebar extends StatelessWidget {
                 SizedBox(width: 10),
                 Flexible(
                   child: Text(
-                    'Atención del evento',
+                    'AtenciÃ³n del evento',
                     style: TextStyle(
                       color:      Colors.white,
                       fontSize:   13,
@@ -113,7 +114,7 @@ class _Sidebar extends StatelessWidget {
                 Text('Monitoreo conectado',
                     style: TextStyle(color: Colors.white54, fontSize: 11)),
                 SizedBox(height: 2),
-                Text('31 oct 2026 · 18:44 h',
+                Text('31 oct 2026 Â· 18:44 h',
                     style: TextStyle(color: Colors.white38, fontSize: 11)),
               ],
             ),
@@ -138,12 +139,12 @@ class _AreaContenido extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Badge superior
-          const BadgeAzul(texto: 'Variante · Confirmado · Sin encargado'),
+          const BadgeAzul(texto: 'Variante Â· Confirmado Â· Sin encargado'),
           const SizedBox(height: 16),
 
-          // Título
+          // TÃ­tulo
           const Text(
-            'Atención del evento',
+            'AtenciÃ³n del evento',
             style: TextStyle(
               fontSize:   28,
               fontWeight: FontWeight.bold,
@@ -152,9 +153,9 @@ class _AreaContenido extends StatelessWidget {
           ),
           const SizedBox(height: 4),
 
-          // Subtítulo
+          // SubtÃ­tulo
           const Text(
-            'Sucursal Centro · Ana Pérez · OP-001 · Estado complementario',
+            'Sucursal Centro Â· Ana PÃ©rez Â· OP-001 Â· Estado complementario',
             style: TextStyle(fontSize: 13, color: kTextoSecundario),
           ),
           const SizedBox(height: 20),
@@ -179,9 +180,9 @@ class _AreaContenido extends StatelessWidget {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Atención liberada. La confirmación se conserva.\n'
-                    'El incidente 1042 continúa confirmado y está disponible '
-                    'para que otra persona tome la atención.',
+                    'AtenciÃ³n liberada. La confirmaciÃ³n se conserva.\n'
+                    'El incidente 1042 continÃºa confirmado y estÃ¡ disponible '
+                    'para que otra persona tome la atenciÃ³n.',
                     style: TextStyle(
                       fontSize: 13,
                       color:    Color(0xFF1D4ED8),
@@ -195,7 +196,7 @@ class _AreaContenido extends StatelessWidget {
           const SizedBox(height: 20),
 
           // Badge de estado
-          const BadgeAzul(texto: 'Confirmado · Sin encargado'),
+          const BadgeAzul(texto: 'Confirmado Â· Sin encargado'),
           const SizedBox(height: 16),
 
           // Tarjeta blanca del evento
@@ -211,7 +212,7 @@ class _AreaContenido extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Evento 1042 · Intrusión',
+                  'Evento 1042 Â· IntrusiÃ³n',
                   style: TextStyle(
                     fontSize:   20,
                     fontWeight: FontWeight.bold,
@@ -220,17 +221,17 @@ class _AreaContenido extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Centro · Zona 03 / Acceso principal',
+                  'Centro Â· Zona 03 / Acceso principal',
                   style: TextStyle(fontSize: 13, color: kTextoSecundario),
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  '18:44 h · Incidente confirmado por Ana Pérez',
+                  '18:44 h Â· Incidente confirmado por Ana PÃ©rez',
                   style: TextStyle(fontSize: 13, color: kTextoSecundario),
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  '18:46 h · Atención liberada. Sin encargado.',
+                  '18:46 h Â· AtenciÃ³n liberada. Sin encargado.',
                   style: TextStyle(fontSize: 13, color: kTextoSecundario),
                 ),
                 const SizedBox(height: 20),
@@ -254,7 +255,7 @@ class _AreaContenido extends StatelessWidget {
                         ),
                       ),
                       child: const Text(
-                        'Tomar atención',
+                        'Tomar atenciÃ³n',
                         style: TextStyle(
                             fontSize: 13, fontWeight: FontWeight.w600),
                       ),

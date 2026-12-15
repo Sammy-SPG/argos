@@ -27,13 +27,13 @@ class _DecisionEventoScreenState extends State<DecisionEventoScreen> {
 
     return Scaffold(
       backgroundColor: kFondoColor,
-      body: Column(
+      body: SafeArea(child: Column(
         children: [
           ArgosNavbar(
-            nombreUsuario:  '$nombre $apellido · $numeroControl',
+            nombreUsuario:  '$nombre $apellido Â· $numeroControl',
             onCerrarSesion: _cerrarSesion,
           ),
-          const ArgosSubNavbar(texto: 'Operador · Sucursal Centro'),
+          const ArgosSubNavbar(texto: 'Operador Â· Sucursal Centro'),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -51,6 +51,7 @@ class _DecisionEventoScreenState extends State<DecisionEventoScreen> {
           const ArgosFooter(),
         ],
       ),
+    ),
     );
   }
 }
@@ -67,11 +68,11 @@ class _Sidebar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Sección
+          // SecciÃ³n
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 20, 16, 12),
             child: Text(
-              'OPERACIÓN ARGOS',
+              'OPERACIÃ“N ARGOS',
               style: TextStyle(
                 color:         Colors.white38,
                 fontSize:      10,
@@ -81,7 +82,7 @@ class _Sidebar extends StatelessWidget {
             ),
           ),
 
-          // Decisión y cierre
+          // DecisiÃ³n y cierre
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -97,7 +98,7 @@ class _Sidebar extends StatelessWidget {
                 SizedBox(width: 10),
                 Flexible(
                   child: Text(
-                    'Decisión y cierre',
+                    'DecisiÃ³n y cierre',
                     style: TextStyle(
                       color:      Colors.white,
                       fontSize:   13,
@@ -128,7 +129,7 @@ class _Sidebar extends StatelessWidget {
                 SizedBox(height: 2),
                 // Fecha/hora en tiempo real
                 Text(
-                  '31 oct 2026 · 18:42 h',
+                  '31 oct 2026 Â· 18:42 h',
                   style: TextStyle(color: Colors.white38, fontSize: 11),
                 ),
               ],
@@ -156,9 +157,9 @@ class _AreaContenido extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Título
+          // TÃ­tulo
           const Text(
-            'Decisión del evento 1042',
+            'DecisiÃ³n del evento 1042',
             style: TextStyle(
               fontSize:   28,
               fontWeight: FontWeight.bold,
@@ -181,7 +182,7 @@ class _AreaContenido extends StatelessWidget {
           const _TarjetaSeguimiento(),
           const SizedBox(height: 20),
 
-          // Formulario de decisión
+          // Formulario de decisiÃ³n
           _FormularioDecision(controlador: controlador),
         ],
       ),
@@ -212,9 +213,9 @@ class _BannerEstado extends StatelessWidget {
           Expanded(
             // Encargado y estado real del evento
             child: Text(
-              'Estado actual: En atención · '
+              'Estado actual: En atenciÃ³n Â· '
               'Encargado vigente: $numeroControl. '
-              'Revisa la decisión y documenta el motivo antes de registrarla.',
+              'Revisa la decisiÃ³n y documenta el motivo antes de registrarla.',
               style: const TextStyle(
                 fontSize: 13,
                 color:    Color(0xFF1D4ED8),
@@ -258,7 +259,7 @@ class _TarjetaSeguimiento extends StatelessWidget {
           const SizedBox(height: 14),
 
           // Pasos
-          // Paso activo dinámico según estado real del evento
+          // Paso activo dinÃ¡mico segÃºn estado real del evento
           Row(
             children: const [
               Expanded(child: _PasoSeguimiento(
@@ -267,7 +268,7 @@ class _TarjetaSeguimiento extends StatelessWidget {
                 activo:  false,
               )),
               Expanded(child: _PasoSeguimiento(
-                label:   'En atención',
+                label:   'En atenciÃ³n',
                 icono:   Icons.access_time_outlined,
                 activo:  true,
               )),
@@ -293,7 +294,7 @@ class _TarjetaSeguimiento extends StatelessWidget {
                 style: TextStyle(fontSize: 13, color: kTextoSecundario),
               ),
               SizedBox(width: 10),
-              BadgeAzul(texto: 'En atención'),
+              BadgeAzul(texto: 'En atenciÃ³n'),
             ],
           ),
         ],
@@ -358,7 +359,7 @@ class _PasoSeguimiento extends StatelessWidget {
   }
 }
 
-//Toma de decisión
+//Toma de decisiÃ³n
 class _FormularioDecision extends StatefulWidget {
   const _FormularioDecision({required this.controlador});
 
@@ -371,12 +372,12 @@ class _FormularioDecision extends StatefulWidget {
 class _FormularioDecisionState extends State<_FormularioDecision> {
   //Decision:
   // TODO: estas opciones corresponden a las acciones del backend:
-  //       confirmar incidente real → evento_confirmacion
-  //       descartar (falsa alarma) → evento_descarte
-  //       resolver el evento       → evento_resolucion
+  //       confirmar incidente real â†’ evento_confirmacion
+  //       descartar (falsa alarma) â†’ evento_descarte
+  //       resolver el evento       â†’ evento_resolucion
   static const List<String> _opciones = [
     'Confirmar incidente real',
-    'Descartar · Falsa alarma',
+    'Descartar Â· Falsa alarma',
     'Resolver el evento',
   ];
 
@@ -405,9 +406,9 @@ class _FormularioDecisionState extends State<_FormularioDecision> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Título del formulario
+          // TÃ­tulo del formulario
           const Text(
-            'Registrar decisión',
+            'Registrar decisiÃ³n',
             style: TextStyle(
               fontSize:   18,
               fontWeight: FontWeight.bold,
@@ -416,10 +417,10 @@ class _FormularioDecisionState extends State<_FormularioDecision> {
           ),
           const SizedBox(height: 20),
 
-          // Decisión 
+          // DecisiÃ³n 
           RichText(
             text: const TextSpan(
-              text: 'Decisión',
+              text: 'DecisiÃ³n',
               style: TextStyle(
                 fontSize:   13,
                 fontWeight: FontWeight.w600,
@@ -468,10 +469,10 @@ class _FormularioDecisionState extends State<_FormularioDecision> {
           ),
           const SizedBox(height: 16),
 
-          //  Observación 
+          //  ObservaciÃ³n 
           RichText(
             text: const TextSpan(
-              text: 'Observación, motivo o resultado de gestión.',
+              text: 'ObservaciÃ³n, motivo o resultado de gestiÃ³n.',
               style: TextStyle(
                 fontSize:   13,
                 fontWeight: FontWeight.w600,
@@ -497,7 +498,7 @@ class _FormularioDecisionState extends State<_FormularioDecision> {
               return null;
             },
             decoration: InputDecoration(
-              hintText:  'Describe la decisión y su motivo',
+              hintText:  'Describe la decisiÃ³n y su motivo',
               hintStyle: const TextStyle(
                 color:    Color(0xFFADB5BD),
                 fontSize: 14,
@@ -523,15 +524,15 @@ class _FormularioDecisionState extends State<_FormularioDecision> {
             spacing:  10,
             runSpacing: 10,
             children: [
-              // Registrar decisión (azul)
+              // Registrar decisiÃ³n (azul)
               ElevatedButton(
                 onPressed: () async {
                   if (!_formKey.currentState!.validate()) return;
                   await ArgosDialogo.mostrar(
                     context,
-                    titulo:  'Operación completada',
-                    mensaje: 'Decisión registrada con éxito\n\n'
-                        'La decisión se registró correctamente.',
+                    titulo:  'OperaciÃ³n completada',
+                    mensaje: 'DecisiÃ³n registrada con Ã©xito\n\n'
+                        'La decisiÃ³n se registrÃ³ correctamente.',
                     tipo: TipoDialogoArgos.exito,
                   );
                   if (!context.mounted) return;
@@ -542,7 +543,7 @@ class _FormularioDecisionState extends State<_FormularioDecision> {
                         controlador: widget.controlador,
                       ),
                     ),
-                    // Deja solo la raíz (_RaizNavegacion) bajo la nueva ruta.
+                    // Deja solo la raÃ­z (_RaizNavegacion) bajo la nueva ruta.
                     (ruta) => ruta.isFirst,
                   );
                 },
@@ -558,14 +559,14 @@ class _FormularioDecisionState extends State<_FormularioDecision> {
                   ),
                 ),
                 child: const Text(
-                  'Registrar decisión',
+                  'Registrar decisiÃ³n',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
               ),
 
               // Volver al evento
               OutlinedButton(
-                // Regresa a la pantalla anterior en la pila de navegación
+                // Regresa a la pantalla anterior en la pila de navegaciÃ³n
                 onPressed: () => Navigator.of(context).pop(),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF374151),
@@ -583,14 +584,14 @@ class _FormularioDecisionState extends State<_FormularioDecision> {
                 ),
               ),
 
-              // Liberar atención
+              // Liberar atenciÃ³n
               OutlinedButton(
                 onPressed: () async {
                   await ArgosDialogo.mostrar(
                     context,
-                    titulo:  'Operación completada',
-                    mensaje: 'Atención liberada con éxito\n\n'
-                        'La liberación se completó correctamente.',
+                    titulo:  'OperaciÃ³n completada',
+                    mensaje: 'AtenciÃ³n liberada con Ã©xito\n\n'
+                        'La liberaciÃ³n se completÃ³ correctamente.',
                     tipo: TipoDialogoArgos.exito,
                   );
                   if (!context.mounted) return;
@@ -616,7 +617,7 @@ class _FormularioDecisionState extends State<_FormularioDecision> {
                   ),
                 ),
                 child: const Text(
-                  'Liberar atención',
+                  'Liberar atenciÃ³n',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
                 ),
               ),

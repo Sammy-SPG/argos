@@ -1,102 +1,158 @@
 import 'package:flutter/foundation.dart';
+import 'package:frontend/services/gerente/sucursal_service.dart';
 
-// Controlador de estado para los datos y el horario de la sucursal.
+// Controlador de datos, horario semanal y descansos de la sucursal asignada.
 class ControladorDatosHorario extends ChangeNotifier {
-  //  Estado público 
+  ControladorDatosHorario({required this.token, required this.sucursalId})
+    : _service = SucursalService(token: token);
 
-  // true mientras se realiza una operación asíncrona.
+  final String token;
+  final int sucursalId;
+  final SucursalService _service;
+
   bool cargando = false;
+  String? error;
 
-  // Mensaje de error, o null si no hay error.
-  String? mensajeError;
+  DatosSucursal? sucursal;
+  List<DiaHorario> horario = [];
+  List<FechaDescanso> descansos = [];
 
-  // Datos actuales de la sucursal cargados desde el API.
-  dynamic sucursal;
-
-  // Lista de filas del horario semanal.
-  List<Map<String, dynamic>> horario = [];
-
-  //  Métodos públicos 
-
-  // Carga los datos básicos y el horario de la sucursal.
-  Future<void> cargarDatos(String sucursalId) async {
+  // Carga la sucursal con su horario y la lista de descansos recurrentes.
+  Future<void> cargar() async {
     cargando = true;
+    error = null;
     notifyListeners();
-    await Future.delayed(const Duration(milliseconds: 200));
 
-    // Datos de ejemplo
-    sucursal = {
-      'id':          sucursalId,
-      'nombre':      'Centro',
-      'direccion':   'Calle de ejemplo, #100',
-      'ciudad':      'Ciudad de México',
-      'zonaHoraria': 'America/Mexico_City',
-      'activa':      true,
-    };
-    horario = [
-      {
-        'dias':     'Lunes a viernes',
-        'apertura': '09:00',
-        'cierre':   '18:00',
-        'tipo':     'Laborable',
-      },
-      {
-        'dias':     'Sábado',
-        'apertura': '09:00',
-        'cierre':   '14:00',
-        'tipo':     'Laborable',
-      },
-      {
-        'dias':     'Domingo',
-        'apertura': null,
-        'cierre':   null,
-        'tipo':     'No laborable',
-      },
-    ];
+    try {
+      sucursal = await _service.obtener(sucursalId);
+      horario = sucursal!.horario;
+      descansos = await _service.obtenerDescansos(sucursalId);
+    } on ApiException catch (e) {
+      error = e.mensaje;
+    } catch (_) {
+      error = 'Ocurrió un error inesperado.';
+    }
 
     cargando = false;
     notifyListeners();
   }
 
-  // Guarda los cambios de los datos básicos de la sucursal.
-  Future<void> guardarCambios(Map<String, dynamic> datos) async {
-    cargando = true;
-    notifyListeners();
-    await Future.delayed(const Duration(milliseconds: 300));
-
-    cargando = false;
-    notifyListeners();
+  // Guarda los datos locales editables de la sucursal.
+  Future<String?> guardarDatos({
+    required String nombre,
+    required String calle,
+    required String numero,
+    required String colonia,
+    required String cp,
+  }) async {
+    try {
+      await _service.actualizarDatos(
+        sucursalId,
+        nombre: nombre.trim(),
+        calle: calle.trim(),
+        numero: numero.trim(),
+        colonia: colonia.trim(),
+        cp: cp.trim(),
+      );
+      await cargar();
+      return null;
+    } on ApiException catch (e) {
+      return e.mensaje;
+    } catch (_) {
+      return 'Ocurrió un error inesperado.';
+    }
   }
 
-  // Desactiva la sucursal.
-  Future<void> desactivarSucursal() async {
-    cargando = true;
-    notifyListeners();
+  // Guarda el horario semanal completo (los 7 días).
+  Future<String?> guardarHorario(List<DiaHorario> dias) async {
+    // Copia normalizada: HH:MM estricto y sin horas en días no laborables.
+    final normalizados = <DiaHorario>[];
+    for (final dia in dias) {
+      final entrada = _normalizarHora(dia.entrada);
+      final salida = _normalizarHora(dia.salida);
 
-    await Future.delayed(const Duration(milliseconds: 300));
+      if (!dia.laborable) {
+        normalizados.add(
+          DiaHorario(
+            dia: dia.dia,
+            laborable: false,
+            entrada: null,
+            salida: null,
+          ),
+        );
+        continue;
+      }
 
-    cargando = false;
-    notifyListeners();
+      final etiqueta = _etiquetasDia[dia.dia] ?? dia.dia;
+      if (entrada == null || salida == null) {
+        return 'El día $etiqueta está marcado como laborable y necesita '
+            'apertura y cierre en formato HH:MM (por ejemplo 09:00).';
+      }
+      if (entrada.compareTo(salida) >= 0) {
+        return 'En $etiqueta, la hora de cierre debe ser posterior a la de '
+            'apertura.';
+      }
+      normalizados.add(
+        DiaHorario(
+          dia: dia.dia,
+          laborable: true,
+          entrada: entrada,
+          salida: salida,
+        ),
+      );
+    }
+
+    try {
+      await _service.actualizarHorario(sucursalId, normalizados);
+      horario = normalizados;
+      return null;
+    } on ApiException catch (e) {
+      return e.mensaje;
+    } catch (_) {
+      return 'Ocurrió un error inesperado.';
+    }
   }
 
-  // Recarga únicamente el horario semanal.
-  Future<void> cargarHorario(String sucursalId) async {
-    cargando = true;
-    notifyListeners();
+  // Acepta "9", "9:5", "9:00", "9:00 h" o "09:00 hrs" y devuelve "09:00".
+  static String? _normalizarHora(String? crudo) {
+    final texto = crudo
+        ?.trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'\s*h(rs)?\.?$'), '')
+        .trim();
+    if (texto == null || texto.isEmpty) return null;
 
-    await Future.delayed(const Duration(milliseconds: 200));
+    final coincide = RegExp(r'^(\d{1,2})(?::(\d{1,2}))?$').firstMatch(texto);
+    if (coincide == null) return null;
 
-    cargando = false;
-    notifyListeners();
+    final hora = int.parse(coincide.group(1)!);
+    final minuto = int.tryParse(coincide.group(2) ?? '0') ?? 0;
+    if (hora > 23 || minuto > 59) return null;
+
+    return '${hora.toString().padLeft(2, '0')}:'
+        '${minuto.toString().padLeft(2, '0')}';
   }
 
-  // Actualiza el horario semanal de la sucursal.
-  Future<void> editarHorario(List<Map<String, dynamic>> dias) async {
-    cargando = true;
-    notifyListeners();
-    await Future.delayed(const Duration(milliseconds: 300));
-    horario  = dias;
-    cargando = false;
-    notifyListeners();
+  static const Map<String, String> _etiquetasDia = {
+    'lunes': 'lunes',
+    'martes': 'martes',
+    'miércoles': 'miércoles',
+    'jueves': 'jueves',
+    'viernes': 'viernes',
+    'sábado': 'sábado',
+    'domingo': 'domingo',
+  };
+
+  // Reemplaza la lista completa de descansos recurrentes.
+  Future<String?> guardarDescansos(List<FechaDescanso> fechas) async {
+    try {
+      await _service.actualizarDescansos(sucursalId, fechas);
+      descansos = fechas;
+      return null;
+    } on ApiException catch (e) {
+      return e.mensaje;
+    } catch (_) {
+      return 'Ocurrió un error inesperado.';
+    }
   }
 }

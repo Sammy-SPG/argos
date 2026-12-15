@@ -16,10 +16,10 @@ class AvisoEventoScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: kFondoColor,
-      body: Column(
+      body: SafeArea(child: Column(
         children: [
           ArgosNavbar(
-            nombreUsuario:  '$nombre $apellido · $numeroControl',
+            nombreUsuario:  '$nombre $apellido Â· $numeroControl',
             onCerrarSesion: () async {
               await controlador.cerrarSesion();
               if (!context.mounted) return;
@@ -33,6 +33,7 @@ class AvisoEventoScreen extends StatelessWidget {
           const ArgosFooter(),
         ],
       ),
+    ),
     );
   }
 }
@@ -60,7 +61,7 @@ class _Contenido extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Vista de notificación · Android y Windows',
+            'Vista de notificaciÃ³n Â· Android y Windows',
             style: TextStyle(fontSize: 14, color: kTextoSecundario),
           ),
           const SizedBox(height: 48),
@@ -101,7 +102,7 @@ class _TarjetaEvento extends StatelessWidget {
                     color: kTextoSecundario, size: 18),
                 SizedBox(width: 8),
                 Text(
-                  'ARGOS · Nueva Alerta',
+                  'ARGOS Â· Nueva Alerta',
                   style: TextStyle(
                     fontSize:   13,
                     color:      Color(0xFF374151),
@@ -112,9 +113,9 @@ class _TarjetaEvento extends StatelessWidget {
             ),
             const SizedBox(height: 10),
 
-            // Badge anomalía
-            // Tipo dinámico del evento recibido
-            const BadgeRojo(texto: 'Intrusión'),
+            // Badge anomalÃ­a
+            // Tipo dinÃ¡mico del evento recibido
+            const BadgeRojo(texto: 'IntrusiÃ³n'),
             const SizedBox(height: 14),
 
             // Sucursal
@@ -131,21 +132,21 @@ class _TarjetaEvento extends StatelessWidget {
 
             // Zona
             const Text(
-              'Zona 03 · Acceso principal',
+              'Zona 03 Â· Acceso principal',
               style: TextStyle(fontSize: 13, color: kTextoSecundario),
             ),
             const SizedBox(height: 4),
 
             // Fecha
             const Text(
-              '31 de octubre de 2026 · 10:15 h',
+              '31 de octubre de 2026 Â· 10:15 h',
               style: TextStyle(fontSize: 13, color: kTextoSecundario),
             ),
             const SizedBox(height: 14),
 
             // Estado
             const BadgeRojo(
-              texto: 'Pendiente de atención',
+              texto: 'Pendiente de atenciÃ³n',
               icono: Icons.info_outline,
             ),
             const SizedBox(height: 20),

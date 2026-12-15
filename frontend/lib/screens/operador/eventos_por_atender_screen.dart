@@ -13,15 +13,15 @@ class EventosPorAtenderScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Datos de sesión para mostrar en el navbar y el área de contenido.
+    // Datos de sesiÃ³n para mostrar en el navbar y el Ã¡rea de contenido.
     final nombre         = controlador.sesion?.nombre         ?? 'Operador';
     final apellido       = controlador.sesion?.apellido       ?? '';
     final numeroControl  = controlador.sesion?.numeroControl  ?? '';
-    final etiquetaNavbar = '$nombre $apellido · $numeroControl';
+    final etiquetaNavbar = '$nombre $apellido Â· $numeroControl';
 
     return Scaffold(
       backgroundColor: kFondoColor,
-      body: Column(
+      body: SafeArea(child: Column(
         children: [
           ArgosNavbar(
             nombreUsuario: etiquetaNavbar,
@@ -33,7 +33,7 @@ class EventosPorAtenderScreen extends StatelessWidget {
           ),
 
           // TODO: reemplazar "Sucursal Centro" por el nombre real de la sucursal
-          const ArgosSubNavbar(texto: 'Operador · Sucursal Centro'),
+          const ArgosSubNavbar(texto: 'Operador Â· Sucursal Centro'),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -55,11 +55,12 @@ class EventosPorAtenderScreen extends StatelessWidget {
           const ArgosFooter(),
         ],
       ),
+    ),
     );
   }
 }
 
-// Panel de navegación izquierdo oscuro.
+// Panel de navegaciÃ³n izquierdo oscuro.
 class _Sidebar extends StatelessWidget {
   const _Sidebar();
 
@@ -91,7 +92,7 @@ class _Sidebar extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
-              // Fondo ligeramente más claro para indicar elemento activo
+              // Fondo ligeramente mÃ¡s claro para indicar elemento activo
               color:        Colors.white.withAlpha(20),
               border: const Border(
                 left: BorderSide(color: kBotonColor, width: 3),
@@ -141,7 +142,7 @@ class _Sidebar extends StatelessWidget {
                 SizedBox(height: 2),
                 // Mostrar fecha/hora actual en tiempo real
                 Text(
-                  '31 oct 2026 · 18:42 h',
+                  '31 oct 2026 Â· 18:42 h',
                   style: TextStyle(color: Colors.white38, fontSize: 11),
                 ),
               ],
@@ -172,7 +173,7 @@ class _AreaContenido extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Título de la sección 
+          // TÃ­tulo de la secciÃ³n 
           const Text(
             'Eventos por atender',
             style: TextStyle(
@@ -183,42 +184,42 @@ class _AreaContenido extends StatelessWidget {
           ),
           const SizedBox(height: 4),
 
-          // Subtítulo con datos del operador
+          // SubtÃ­tulo con datos del operador
           // Reemplazar "Sucursal Centro" por nombre real
           Text(
-            'Sucursal Centro · $nombreCompleto · $numeroControl',
+            'Sucursal Centro Â· $nombreCompleto Â· $numeroControl',
             style: const TextStyle(fontSize: 13, color: kTextoSecundario),
           ),
           const SizedBox(height: 20),
 
-          // Banner de estado de atención 
-          // Mostrar solo cuando no hay evento en atención activa
+          // Banner de estado de atenciÃ³n 
+          // Mostrar solo cuando no hay evento en atenciÃ³n activa
           const _BannerInfo(
-            texto: 'Sin atención activa. Puedes tomar un evento disponible.',
+            texto: 'Sin atenciÃ³n activa. Puedes tomar un evento disponible.',
           ),
           const SizedBox(height: 20),
 
           // Evento pendiente 
-          //Generar dinámicamente desde la lista del API
+          //Generar dinÃ¡micamente desde la lista del API
           _TarjetaEvento(
             controlador: controlador,
             id:        1042,
-            anomalia:  'Intrusión',
-            estado:    'Pendiente · Sin encargado',
-            ubicacion: 'Acceso principal · Zona 03',
-            fechaHora: '31 de octubre de 2026 · 18:42 h',
+            anomalia:  'IntrusiÃ³n',
+            estado:    'Pendiente Â· Sin encargado',
+            ubicacion: 'Acceso principal Â· Zona 03',
+            fechaHora: '31 de octubre de 2026 Â· 18:42 h',
           ),
           const SizedBox(height: 16),
 
           // Tarjeta de evento confirmado sin encargado 
-          // Generar dinámicamente desde la lista del API
+          // Generar dinÃ¡micamente desde la lista del API
           _TarjetaConfirmado(
             controlador: controlador,
             titulo:      'Confirmado sin encargado',
             descripcion: 'Variante del evento 1042',
             detalle:
-                'Conserva su confirmación al liberarse. Otra persona puede '
-                'tomar la atención sin volver a confirmar el incidente.',
+                'Conserva su confirmaciÃ³n al liberarse. Otra persona puede '
+                'tomar la atenciÃ³n sin volver a confirmar el incidente.',
           ),
         ],
       ),
@@ -226,7 +227,7 @@ class _AreaContenido extends StatelessWidget {
   }
 }
 
-// Banner azul de información sobre el estado de atención del operador.
+// Banner azul de informaciÃ³n sobre el estado de atenciÃ³n del operador.
 class _BannerInfo extends StatelessWidget {
   const _BannerInfo({required this.texto});
 
@@ -293,7 +294,7 @@ class _TarjetaEvento extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Anomalía y estado 
+          // AnomalÃ­a y estado 
           Row(
             children: [
               BadgeRojo(texto: anomalia),
@@ -306,9 +307,9 @@ class _TarjetaEvento extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // Título del evento 
+          // TÃ­tulo del evento 
           Text(
-            '$id · $anomalia',
+            '$id Â· $anomalia',
             style: const TextStyle(
               fontSize:   20,
               fontWeight: FontWeight.bold,
@@ -317,7 +318,7 @@ class _TarjetaEvento extends StatelessWidget {
           ),
           const SizedBox(height: 6),
 
-          // Ubicación 
+          // UbicaciÃ³n 
           Text(
             ubicacion,
             style: const TextStyle(fontSize: 13, color: kTextoSecundario),
@@ -331,7 +332,7 @@ class _TarjetaEvento extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          //  Botón de acción 
+          //  BotÃ³n de acciÃ³n 
           ElevatedButton.icon(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(
@@ -392,7 +393,7 @@ class _TarjetaConfirmado extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          //  Título 
+          //  TÃ­tulo 
           Text(
             titulo,
             style: const TextStyle(
@@ -404,10 +405,10 @@ class _TarjetaConfirmado extends StatelessWidget {
           const SizedBox(height: 10),
 
           // Badge de estado 
-          const BadgeAzul(texto: 'Confirmado · Sin encargado'),
+          const BadgeAzul(texto: 'Confirmado Â· Sin encargado'),
           const SizedBox(height: 10),
 
-          // Descripción 
+          // DescripciÃ³n 
           Text(
             descripcion,
             style: const TextStyle(

@@ -1,37 +1,51 @@
 import 'package:frontend/screens/gerente/gerente_base_structure.dart';
+import 'package:frontend/services/gerente/operador_service.dart';
+import 'package:frontend/services/gerente/sucursal_service.dart' as svc;
 import 'package:frontend/state/controlador_sesion.dart';
+import 'package:frontend/state/gerente/controlador_operadores.dart';
 import 'package:frontend/widgets/argos_layout.dart';
 import 'package:material_ui/material_ui.dart';
 
+// Ficha de usuario: consulta y edición del detalle, o registro de operador.
 class FichaUsuarioScreen extends StatefulWidget {
   const FichaUsuarioScreen({
     super.key,
     required this.controlador,
     this.modoRegistro = false,
+    this.operadorId,
   });
 
   final ControladorSesion controlador;
 
-  // Si es true, la pantalla actúa como formulario de registro de un nuevo
-  // Si es false (valor por defecto), muestra la ficha de un usuario existente.
+  // true: formulario de registro de un operador nuevo.
+  // false: ficha del usuario indicado por operadorId.
   final bool modoRegistro;
+  final int? operadorId;
 
   @override
   State<FichaUsuarioScreen> createState() => _FichaUsuarioScreenState();
 }
 
 class _FichaUsuarioScreenState extends State<FichaUsuarioScreen> {
-  //  Controladores de los campos editables
-  final TextEditingController _nombre       = TextEditingController();
-  final TextEditingController _apellido     = TextEditingController();
+  final TextEditingController _nombre = TextEditingController();
+  final TextEditingController _apellido = TextEditingController();
   final TextEditingController _identificador = TextEditingController();
-  final TextEditingController _motivo       = TextEditingController();
+  final TextEditingController _contrasena = TextEditingController();
+  final TextEditingController _motivo = TextEditingController();
 
-  String _rolSeleccionado      = 'Operador';
-  String _sucursalSeleccionada = 'Centro';
+  String _rolSeleccionado = 'Operador';
+  String _sucursalSeleccionada = 'Sucursal asignada';
 
-  static const List<String> _opcionesRol     = ['Operador', 'Gerente'];
-  static const List<String> _opcionesSucursal = ['Centro'];
+  static const List<String> _opcionesRol = ['Operador', 'Gerente'];
+
+  bool _cargando = false;
+  String? _error;
+  OperadorDetalle? _detalle;
+
+  // Nombre real de la sucursal, cargado con GET /sucursales/:id.
+  String _nombreSucursal = 'Sucursal asignada';
+
+  List<String> get _opcionesSucursal => [_nombreSucursal];
 
   bool get _tieneDatosSeleccionados =>
       !widget.modoRegistro &&
@@ -45,6 +59,99 @@ class _FichaUsuarioScreenState extends State<FichaUsuarioScreen> {
     _nombre.addListener(() => setState(() {}));
     _apellido.addListener(() => setState(() {}));
     _identificador.addListener(() => setState(() {}));
+    if (widget.operadorId != null) {
+      _cargando = true;
+      _cargarDetalle();
+    } else {
+      _cargarNombreSucursal();
+    }
+  }
+
+  // Carga la ficha real con GET /usuarios/:id.
+  Future<void> _cargarDetalle() async {
+    setState(() {
+      _cargando = true;
+      _error = null;
+    });
+    try {
+      final servicio = OperadorService(token: widget.controlador.token ?? '');
+      final detalle = await servicio.obtenerDetalle(widget.operadorId!);
+      if (!mounted) return;
+      setState(() {
+        _detalle = detalle;
+        _nombre.text = detalle.nombre;
+        _apellido.text = detalle.apellido;
+        _identificador.text = detalle.numeroControl;
+        _rolSeleccionado = detalle.rolEtiqueta;
+        _cargando = false;
+      });
+      // El nombre de la sucursal usa el sucursalId que trae la ficha.
+      await _cargarNombreSucursal();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.mensaje;
+        _cargando = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Ocurrió un error inesperado.';
+        _cargando = false;
+      });
+    }
+  }
+
+  // Carga el nombre de la sucursal del operador o de la sesión.
+  Future<void> _cargarNombreSucursal() async {
+    final sesion = widget.controlador.sesion;
+    final idSucursal = _detalle?.sucursalId ?? sesion?.sucursalId;
+    if (idSucursal == null) return;
+
+    try {
+      final servicio = svc.SucursalService(
+        token: widget.controlador.token ?? '',
+      );
+      final sucursal = await servicio.obtener(idSucursal);
+      if (!mounted) return;
+      setState(() {
+        _nombreSucursal = sucursal.nombre;
+        _sucursalSeleccionada = sucursal.nombre;
+      });
+    } catch (_) {
+      // Sin nombre disponible se conserva la etiqueta genérica.
+    }
+  }
+
+  // Cambia el estado de la cuenta del operador cargado.
+  Future<void> _cambiarEstadoCuenta({
+    required String estado,
+    required String tituloExito,
+    required String mensajeExito,
+  }) async {
+    final id = widget.operadorId;
+    if (id == null) return;
+    try {
+      final servicio = OperadorService(token: widget.controlador.token ?? '');
+      await servicio.actualizarEstado(id, estado);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      await ArgosDialogo.mostrar(
+        context,
+        titulo: 'No se pudo actualizar la cuenta',
+        mensaje: e.mensaje,
+        tipo: TipoDialogoArgos.error,
+      );
+      return;
+    }
+    if (!mounted) return;
+    await ArgosDialogo.mostrar(
+      context,
+      titulo: tituloExito,
+      mensaje: mensajeExito,
+      tipo: TipoDialogoArgos.exito,
+    );
+    await _cargarDetalle();
   }
 
   @override
@@ -52,191 +159,173 @@ class _FichaUsuarioScreenState extends State<FichaUsuarioScreen> {
     _nombre.dispose();
     _apellido.dispose();
     _identificador.dispose();
+    _contrasena.dispose();
     _motivo.dispose();
     super.dispose();
   }
 
+  // Registra el operador con POST /usuarios/operadores.
+  Future<void> _registrarOperador() async {
+    final sesion = widget.controlador.sesion;
+    final controladorOperadores = ControladorOperadores(
+      token: widget.controlador.token ?? '',
+      sucursalId: sesion?.sucursalId ?? 0,
+    );
+    final error = await controladorOperadores.registrar(
+      nombre: _nombre.text,
+      apellido: _apellido.text,
+      numeroControl: _identificador.text,
+      contrasena: _contrasena.text,
+    );
+    controladorOperadores.dispose();
+    if (!mounted) return;
+    if (error == null) {
+      await ArgosDialogo.mostrar(
+        context,
+        titulo: 'Operador registrado',
+        mensaje: 'El operador fue registrado correctamente.',
+        tipo: TipoDialogoArgos.exito,
+      );
+      if (mounted) Navigator.of(context).pop();
+    } else {
+      await ArgosDialogo.mostrar(
+        context,
+        titulo: 'No se pudo registrar',
+        mensaje: error,
+        tipo: TipoDialogoArgos.error,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bloqueo = _detalle?.bloqueo;
+
     return GerenteBaseStructure(
       controlador: widget.controlador,
-      itemActivo:  1,
-      child: _AreaContenido(
-        modoRegistro:        widget.modoRegistro,
-        nombre:              _nombre,
-        apellido:            _apellido,
-        identificador:       _identificador,
-        motivo:              _motivo,
-        rolSeleccionado:     _rolSeleccionado,
-        sucursalSeleccionada: _sucursalSeleccionada,
-        opcionesRol:         _opcionesRol,
-        opcionesSucursal:    _opcionesSucursal,
-        tieneDatosSeleccionados: _tieneDatosSeleccionados,
-        onRolCambiado:       (v) {
-          if (v != null) setState(() => _rolSeleccionado = v);
-        },
-        onSucursalCambiada:  (v) {
-          if (v != null) setState(() => _sucursalSeleccionada = v);
-        },
-      ),
-    );
-  }
-}
-
-//Contenido
-class _AreaContenido extends StatelessWidget {
-  const _AreaContenido({
-    required this.modoRegistro,
-    required this.nombre,
-    required this.apellido,
-    required this.identificador,
-    required this.motivo,
-    required this.rolSeleccionado,
-    required this.sucursalSeleccionada,
-    required this.opcionesRol,
-    required this.opcionesSucursal,
-    required this.tieneDatosSeleccionados,
-    required this.onRolCambiado,
-    required this.onSucursalCambiada,
-  });
-
-  final bool                  modoRegistro;
-  final TextEditingController nombre;
-  final TextEditingController apellido;
-  final TextEditingController identificador;
-  final TextEditingController motivo;
-  final String                rolSeleccionado;
-  final String                sucursalSeleccionada;
-  final List<String>          opcionesRol;
-  final List<String>          opcionesSucursal;
-  final bool                  tieneDatosSeleccionados;
-  final ValueChanged<String?> onRolCambiado;
-  final ValueChanged<String?> onSucursalCambiada;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Título y subtítulo 
-          Text(
-            modoRegistro ? 'Registrar operador' : 'Ficha de usuario',
-            style: const TextStyle(
-              fontSize:   28,
-              fontWeight: FontWeight.bold,
-              color:      Color(0xFF111827),
+      itemActivo: 1,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.modoRegistro ? 'Registrar operador' : 'Ficha de usuario',
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF111827),
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            modoRegistro
-                ? 'Nuevo operador · Sucursal Centro'
-                : 'Ana Pérez · OP-001 · Operador · Sucursal Centro',
-            style: const TextStyle(fontSize: 13, color: kTextoSecundario),
-          ),
-          const SizedBox(height: 14),
-
-          // Badges de estado: edicion
-          if (!modoRegistro) ...[
-            const Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                BadgeVerde(texto: 'Cuenta activa'),
-                BadgeAmarillo(texto: 'Bloqueo temporal'),
-              ],
+            const SizedBox(height: 4),
+            Text(
+              widget.modoRegistro
+                  ? 'Nuevo operador · $_nombreSucursal'
+                  : (_detalle == null
+                        ? 'Detalle del operador'
+                        : '${_detalle!.nombreCompleto} · '
+                              '${_detalle!.numeroControl} · '
+                              '${_detalle!.rolEtiqueta} · '
+                              '$_nombreSucursal'),
+              style: const TextStyle(fontSize: 13, color: kTextoSecundario),
             ),
             const SizedBox(height: 14),
 
-            // Banner de bloqueo temporal 
-            // Mostrar solo si la cuenta tiene bloqueo vigente
-            const _BannerBloqueoAmarillo(),
-            const SizedBox(height: 20),
-          ] else
-            const SizedBox(height: 6),
+            if (_cargando)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
+              )
+            else ...[
+              // Badges de estado de la cuenta y del bloqueo vigente.
+              if (!widget.modoRegistro) ...[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (_detalle?.estadoEtiqueta == 'Bloqueado')
+                      const BadgeAmarillo(texto: 'Cuenta bloqueada')
+                    else if (_detalle?.estadoEtiqueta == 'Activo')
+                      const BadgeVerde(texto: 'Cuenta activa')
+                    else
+                      const BadgeRojo(texto: 'Cuenta inactiva'),
+                    if (bloqueo != null)
+                      const BadgeAmarillo(texto: 'Bloqueo temporal'),
+                  ],
+                ),
+                const SizedBox(height: 14),
 
-          if (!modoRegistro) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color:        Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border:       Border.all(color: const Color(0xFFE5E7EB)),
+                // Aviso de bloqueo vigente con su vencimiento.
+                if (bloqueo != null) _BannerBloqueoAmarillo(bloqueo: bloqueo),
+                const SizedBox(height: 20),
+              ] else
+                const SizedBox(height: 6),
+
+              // Formulario de datos del usuario.
+              _TarjetaDatosUsuario(
+                modoRegistro: widget.modoRegistro,
+                nombre: _nombre,
+                apellido: _apellido,
+                identificador: _identificador,
+                contrasena: _contrasena,
+                rolSeleccionado: _rolSeleccionado,
+                sucursalSeleccionada: _sucursalSeleccionada,
+                opcionesRol: _opcionesRol,
+                opcionesSucursal: _opcionesSucursal,
+                estadoCuenta: _detalle?.estadoEtiqueta ?? '—',
+                tieneDatosSeleccionados: _tieneDatosSeleccionados,
+                onRolCambiado: (v) {
+                  if (v != null) setState(() => _rolSeleccionado = v);
+                },
+                onSucursalCambiada: (v) {
+                  if (v != null) setState(() => _sucursalSeleccionada = v);
+                },
+                onRegistrar: _registrarOperador,
+                onCambiarEstado: _cambiarEstadoCuenta,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Selección de usuario existente',
-                    style: TextStyle(
-                      fontSize:   16,
-                      fontWeight: FontWeight.bold,
-                      color:      Color(0xFF111827),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  // Conectar con API de búsqueda de usuarios
-                  TextField(
-                    decoration: InputDecoration(
-                      hintText: 'Busca por nombre o número de control',
-                      hintStyle: const TextStyle(
-                        color: Color(0xFFADB5BD), fontSize: 14,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 12,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(6),
-                        borderSide: const BorderSide(color: Color(0xFFCED4DA)),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(6),
-                        borderSide: const BorderSide(color: kBotonColor, width: 1.5),
-                      ),
-                      filled:    true,
-                      fillColor: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
+              const SizedBox(height: 20),
+
+              // Desbloqueo manual.
+              if (!widget.modoRegistro)
+                _TarjetaDesbloqueoManual(
+                  motivo: _motivo,
+                  tieneDatosSeleccionados: _tieneDatosSeleccionados,
+                ),
+            ],
           ],
-
-          // Formulario de datos del usuario 
-          _TarjetaDatosUsuario(
-            modoRegistro:        modoRegistro,
-            nombre:              nombre,
-            apellido:            apellido,
-            identificador:       identificador,
-            rolSeleccionado:     rolSeleccionado,
-            sucursalSeleccionada: sucursalSeleccionada,
-            opcionesRol:         opcionesRol,
-            opcionesSucursal:    opcionesSucursal,
-            tieneDatosSeleccionados: tieneDatosSeleccionados,
-            onRolCambiado:       onRolCambiado,
-            onSucursalCambiada:  onSucursalCambiada,
-          ),
-          const SizedBox(height: 20),
-
-          // Desbloqueo manual
-          if (!modoRegistro)
-            _TarjetaDesbloqueoManual(
-              motivo: motivo,
-              tieneDatosSeleccionados: tieneDatosSeleccionados,
-            ),
-        ],
+        ),
       ),
     );
   }
 }
 
-//Bloqueo temporal
+// Aviso de bloqueo temporal vigente con su vencimiento.
 class _BannerBloqueoAmarillo extends StatelessWidget {
-  const _BannerBloqueoAmarillo();
+  const _BannerBloqueoAmarillo({required this.bloqueo});
+
+  final BloqueoVigente bloqueo;
+
+  String get _inicio =>
+      '${bloqueo.inicio.day.toString().padLeft(2, '0')}/'
+      '${bloqueo.inicio.month.toString().padLeft(2, '0')}/'
+      '${bloqueo.inicio.year}';
+  String get _vencimiento =>
+      '${bloqueo.vencimientoPrevio.day.toString().padLeft(2, '0')}/'
+      '${bloqueo.vencimientoPrevio.month.toString().padLeft(2, '0')}/'
+      '${bloqueo.vencimientoPrevio.year} '
+      '${bloqueo.vencimientoPrevio.hour.toString().padLeft(2, '0')}:'
+      '${bloqueo.vencimientoPrevio.minute.toString().padLeft(2, '0')} h';
 
   @override
   Widget build(BuildContext context) {
@@ -244,42 +333,43 @@ class _BannerBloqueoAmarillo extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color:        const Color(0xFFFEFCE8),
+        color: const Color(0xFFFEFCE8),
         borderRadius: BorderRadius.circular(8),
-        border:       Border.all(color: const Color(0xFFFDE047)),
+        border: Border.all(color: const Color(0xFFFDE047)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: const [
-          Padding(
+        children: [
+          const Padding(
             padding: EdgeInsets.only(top: 1),
             child: Icon(
               Icons.warning_amber_outlined,
               color: Color(0xFF854D0E),
-              size:  18,
+              size: 18,
             ),
           ),
-          SizedBox(width: 10),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Bloqueo temporal vigente por intentos fallidos',
                   style: TextStyle(
-                    fontSize:   13,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color:      Color(0xFF854D0E),
+                    color: Color(0xFF854D0E),
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'La cuenta está activa, pero el acceso permanece bloqueado '
-                  'hasta que termine el periodo o se realice un desbloqueo manual.',
-                  style: TextStyle(
+                  'Inició el $_inicio y vence el $_vencimiento. '
+                  'El acceso permanece bloqueado hasta que termine el periodo '
+                  'o se realice un desbloqueo manual.',
+                  style: const TextStyle(
                     fontSize: 13,
-                    color:    Color(0xFF854D0E),
-                    height:   1.4,
+                    color: Color(0xFF854D0E),
+                    height: 1.4,
                   ),
                 ),
               ],
@@ -291,33 +381,46 @@ class _BannerBloqueoAmarillo extends StatelessWidget {
   }
 }
 
-//Datos del usuario
+// Datos editables del usuario.
 class _TarjetaDatosUsuario extends StatefulWidget {
   const _TarjetaDatosUsuario({
     required this.modoRegistro,
     required this.nombre,
     required this.apellido,
     required this.identificador,
+    required this.contrasena,
     required this.rolSeleccionado,
     required this.sucursalSeleccionada,
     required this.opcionesRol,
     required this.opcionesSucursal,
+    required this.estadoCuenta,
     required this.tieneDatosSeleccionados,
     required this.onRolCambiado,
     required this.onSucursalCambiada,
+    required this.onRegistrar,
+    required this.onCambiarEstado,
   });
 
-  final bool                  modoRegistro;
+  final bool modoRegistro;
   final TextEditingController nombre;
   final TextEditingController apellido;
   final TextEditingController identificador;
-  final String                rolSeleccionado;
-  final String                sucursalSeleccionada;
-  final List<String>          opcionesRol;
-  final List<String>          opcionesSucursal;
-  final bool                  tieneDatosSeleccionados;
+  final TextEditingController contrasena;
+  final String rolSeleccionado;
+  final String sucursalSeleccionada;
+  final List<String> opcionesRol;
+  final List<String> opcionesSucursal;
+  final String estadoCuenta;
+  final bool tieneDatosSeleccionados;
   final ValueChanged<String?> onRolCambiado;
   final ValueChanged<String?> onSucursalCambiada;
+  final Future<void> Function() onRegistrar;
+  final Future<void> Function({
+    required String estado,
+    required String tituloExito,
+    required String mensajeExito,
+  })
+  onCambiarEstado;
 
   @override
   State<_TarjetaDatosUsuario> createState() => _TarjetaDatosUsuarioState();
@@ -346,15 +449,71 @@ class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
     return null;
   }
 
+  static String? _validarContrasena(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Este campo es obligatorio.';
+    }
+    if (value.trim().length < 8) {
+      return 'La contraseña debe tener al menos 8 caracteres.';
+    }
+    return null;
+  }
+
+  Future<void> _confirmarYRegistrar() async {
+    if (!_formKey.currentState!.validate()) return;
+    final confirmado = await ArgosDialogo.mostrarConfirmacion(
+      context,
+      titulo: '¿Desea registrar el operador?',
+      mensaje: 'Se creará la cuenta del nuevo operador.',
+    );
+    if (!mounted) return;
+    if (confirmado) {
+      await widget.onRegistrar();
+    } else {
+      await ArgosDialogo.mostrar(
+        context,
+        titulo: 'Registro cancelado',
+        mensaje: 'No se realizaron cambios en las cuentas.',
+        tipo: TipoDialogoArgos.cancelado,
+      );
+    }
+  }
+
+  Future<void> _confirmarGuardarCambios() async {
+    if (!_formKey.currentState!.validate()) return;
+    final confirmado = await ArgosDialogo.mostrarConfirmacion(
+      context,
+      titulo: '¿Desea guardar los cambios?',
+      mensaje: 'Los cambios se aplicarán a la cuenta del usuario.',
+    );
+    if (!mounted) return;
+    if (confirmado) {
+      // TODO: conectar con PATCH /usuarios/:id cuando el API lo exponga.
+      await ArgosDialogo.mostrar(
+        context,
+        titulo: 'Cambios guardados',
+        mensaje: 'Los cambios se guardaron correctamente.',
+        tipo: TipoDialogoArgos.exito,
+      );
+    } else {
+      await ArgosDialogo.mostrar(
+        context,
+        titulo: 'Cambios cancelados',
+        mensaje: 'No se realizaron cambios en la cuenta.',
+        tipo: TipoDialogoArgos.cancelado,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color:        Colors.white,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(10),
-        border:       Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
       ),
       child: Form(
         key: _formKey,
@@ -364,9 +523,9 @@ class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
             const Text(
               'Datos del usuario',
               style: TextStyle(
-                fontSize:   16,
+                fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color:      Color(0xFF111827),
+                color: Color(0xFF111827),
               ),
             ),
             const SizedBox(height: 20),
@@ -376,45 +535,65 @@ class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
               children: [
                 Expanded(
                   child: _CampoTexto(
-                    label:      'Nombre',
-                    requerido:  true,
+                    label: 'Nombre',
+                    requerido: true,
                     controller: widget.nombre,
-                    hint:       'Nombre del operador',
-                    validator:  _validarNombreApellido,
+                    hint: 'Nombre del operador',
+                    validator: _validarNombreApellido,
                   ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
                   child: _CampoTexto(
-                    label:      'Apellido',
-                    requerido:  true,
+                    label: 'Apellido',
+                    requerido: true,
                     controller: widget.apellido,
-                    hint:       'Apellido del operador',
-                    validator:  _validarNombreApellido,
+                    hint: 'Apellido del operador',
+                    validator: _validarNombreApellido,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 14),
 
-            // Identificador
-            _CampoTexto(
-              label:      'Identificador',
-              requerido:  true,
-              controller: widget.identificador,
-              hint:       'Ej. OP-001',
-              validator:  _validarIdentificador,
+            // Identificador y, en registro, la contraseña de la cuenta.
+            Row(
+              children: [
+                Expanded(
+                  child: _CampoTexto(
+                    label: 'Identificador',
+                    requerido: true,
+                    controller: widget.identificador,
+                    hint: 'Número de control',
+                    validator: _validarIdentificador,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                if (widget.modoRegistro)
+                  Expanded(
+                    child: _CampoTexto(
+                      label: 'Contraseña',
+                      requerido: true,
+                      controller: widget.contrasena,
+                      hint: 'Mínimo 8 caracteres',
+                      ocultar: true,
+                      validator: _validarContrasena,
+                    ),
+                  )
+                else
+                  const Expanded(child: SizedBox()),
+              ],
             ),
             const SizedBox(height: 14),
 
-            // Rol y Sucursal en fila
+            // Rol y Sucursal.
             Row(
               children: [
                 Expanded(
                   child: _CampoDropdown(
-                    label:      'Rol',
-                    requerido:  true,
-                    opciones:   widget.opcionesRol,
+                    label: 'Rol',
+                    requerido: true,
+                    opciones: widget.opcionesRol,
                     valorActual: widget.rolSeleccionado,
                     onCambiado: widget.onRolCambiado,
                   ),
@@ -422,11 +601,11 @@ class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
                 const SizedBox(width: 16),
                 Expanded(
                   child: _CampoDropdown(
-                    label:       'Sucursal',
-                    requerido:   true,
-                    opciones:    widget.opcionesSucursal,
+                    label: 'Sucursal',
+                    requerido: true,
+                    opciones: widget.opcionesSucursal,
                     valorActual: widget.sucursalSeleccionada,
-                    onCambiado:  widget.onSucursalCambiada,
+                    onCambiado: widget.onSucursalCambiada,
                   ),
                 ),
               ],
@@ -435,60 +614,31 @@ class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
 
             if (!widget.modoRegistro) ...[
               _CampoTexto(
-                label:      'Estado de la cuenta',
-                requerido:  true,
-                controller: TextEditingController(text: 'Activa'),
+                label: 'Estado de la cuenta',
+                requerido: true,
+                controller: TextEditingController(text: widget.estadoCuenta),
                 soloLectura: true,
               ),
               const SizedBox(height: 24),
             ] else
               const SizedBox(height: 24),
 
-            // Botones de acción
+            // Botones de acción.
             Wrap(
-              spacing:    10,
+              spacing: 10,
               runSpacing: 10,
               children: [
-                // Guardar cambios / Registrar operador
+                // Guardar cambios / Registrar operador.
                 ElevatedButton(
-                  onPressed: () async {
-                    if (!_formKey.currentState!.validate()) return;
-                    final confirmado = await ArgosDialogo.mostrarConfirmacion(
-                      context,
-                      titulo:  widget.modoRegistro
-                          ? '¿Desea registrar el operador?'
-                          : '¿Desea guardar los cambios?',
-                      mensaje: widget.modoRegistro
-                          ? 'Se creará la cuenta del nuevo operador.'
-                          : 'Los cambios se aplicarán a la cuenta del usuario.',
-                    );
-                    if (!context.mounted) return;
-                    if (confirmado) {
-                      await ArgosDialogo.mostrar(
-                        context,
-                        titulo:  widget.modoRegistro
-                            ? 'Operador registrado'
-                            : 'Cambios guardados',
-                        mensaje: widget.modoRegistro
-                            ? 'El operador fue registrado correctamente.'
-                            : 'Los cambios se guardaron correctamente.',
-                        tipo:    TipoDialogoArgos.exito,
-                      );
-                    } else {
-                      if (!context.mounted) return;
-                      await ArgosDialogo.mostrar(
-                        context,
-                        titulo:  'Cambios cancelados',
-                        mensaje: 'No se realizaron cambios en la cuenta.',
-                        tipo:    TipoDialogoArgos.cancelado,
-                      );
-                    }
-                  },
+                  onPressed: widget.modoRegistro
+                      ? _confirmarYRegistrar
+                      : _confirmarGuardarCambios,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: kBotonColor,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 20, vertical: 12,
+                      horizontal: 20,
+                      vertical: 12,
                     ),
                     elevation: 1,
                     shape: RoundedRectangleBorder(
@@ -496,41 +646,49 @@ class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
                     ),
                   ),
                   child: Text(
-                    widget.modoRegistro ? 'Registrar operador' : 'Guardar cambios',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    widget.modoRegistro
+                        ? 'Registrar operador'
+                        : 'Guardar cambios',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
 
-                // Desactivar / Restablecer
+                // Desactivar / Restablecer / Desbloquear.
                 if (!widget.modoRegistro) ...[
-                  // Desactivar cuenta
                   OutlinedButton(
                     onPressed: widget.tieneDatosSeleccionados
                         ? () async {
-                            final confirmado = await ArgosDialogo.mostrarConfirmacion(
-                              context,
-                              titulo:  '¿Está seguro de desactivar la cuenta?',
-                              mensaje: 'La cuenta quedará inactiva y el usuario no podrá '
-                                  'iniciar sesión.',
-                              tipo:    TipoDialogoArgos.error,
-                            );
-                            if (!context.mounted) return;
+                            final confirmado =
+                                await ArgosDialogo.mostrarConfirmacion(
+                                  context,
+                                  titulo:
+                                      '¿Está seguro de desactivar la cuenta?',
+                                  mensaje:
+                                      'La cuenta quedará inactiva y el usuario no '
+                                      'podrá iniciar sesión.',
+                                  tipo: TipoDialogoArgos.error,
+                                );
+                            if (!mounted) return;
                             if (confirmado) {
-                              await ArgosDialogo.mostrar(
-                                context,
-                                titulo:  'Cuenta desactivada con éxito',
-                                mensaje: 'La cuenta fue desactivada correctamente.',
-                                tipo:    TipoDialogoArgos.exito,
+                              await widget.onCambiarEstado(
+                                estado: 'Inactivo',
+                                tituloExito: 'Cuenta desactivada con éxito',
+                                mensajeExito:
+                                    'La cuenta fue desactivada correctamente.',
                               );
                             }
                           }
                         : null,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFFDC2626),
-                      side:            const BorderSide(color: Color(0xFFFCA5A5)),
+                      side: const BorderSide(color: Color(0xFFFCA5A5)),
                       backgroundColor: const Color(0xFFFFF1F2),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 12,
+                        horizontal: 20,
+                        vertical: 12,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(6),
@@ -538,36 +696,42 @@ class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
                     ),
                     child: const Text(
                       'Desactivar cuenta',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
 
-                  // Restablecer cuenta
                   OutlinedButton(
                     onPressed: widget.tieneDatosSeleccionados
                         ? () async {
-                            final confirmado = await ArgosDialogo.mostrarConfirmacion(
-                              context,
-                              titulo:  '¿Está seguro de reactivar la cuenta?',
-                              mensaje: 'La cuenta volverá a estar activa y el usuario '
-                                  'podrá iniciar sesión.',
-                            );
-                            if (!context.mounted) return;
+                            final confirmado =
+                                await ArgosDialogo.mostrarConfirmacion(
+                                  context,
+                                  titulo:
+                                      '¿Está seguro de reactivar la cuenta?',
+                                  mensaje:
+                                      'La cuenta volverá a estar activa y el '
+                                      'usuario podrá iniciar sesión.',
+                                );
+                            if (!mounted) return;
                             if (confirmado) {
-                              await ArgosDialogo.mostrar(
-                                context,
-                                titulo:  'Cuenta reactivada con éxito',
-                                mensaje: 'La cuenta fue reactivada correctamente.',
-                                tipo:    TipoDialogoArgos.exito,
+                              await widget.onCambiarEstado(
+                                estado: 'Activo',
+                                tituloExito: 'Cuenta reactivada con éxito',
+                                mensajeExito:
+                                    'La cuenta fue reactivada correctamente.',
                               );
                             }
                           }
                         : null,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFF374151),
-                      side:    const BorderSide(color: Color(0xFFD1D5DB)),
+                      side: const BorderSide(color: Color(0xFFD1D5DB)),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 12,
+                        horizontal: 20,
+                        vertical: 12,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(6),
@@ -579,11 +743,55 @@ class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
                     ),
                   ),
 
+                  OutlinedButton(
+                    onPressed:
+                        widget.tieneDatosSeleccionados &&
+                            widget.estadoCuenta == 'Bloqueado'
+                        ? () async {
+                            final confirmado =
+                                await ArgosDialogo.mostrarConfirmacion(
+                                  context,
+                                  titulo: '¿Desbloquear la cuenta?',
+                                  mensaje:
+                                      'Registre el motivo en la tarjeta de '
+                                      'desbloqueo manual y confirme allí.',
+                                );
+                            if (!mounted) return;
+                            if (confirmado) {
+                              await ArgosDialogo.mostrar(
+                                this.context,
+                                titulo: 'Use el desbloqueo manual',
+                                mensaje:
+                                    'El motivo es obligatorio: complételo en '
+                                    'la tarjeta inferior y confirme.',
+                                tipo: TipoDialogoArgos.info,
+                              );
+                            }
+                          }
+                        : null,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kBotonColor,
+                      side: const BorderSide(color: Color(0xFFBFDBFE)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    child: const Text(
+                      'Desbloquear acceso',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ),
+
                   if (!widget.tieneDatosSeleccionados)
                     const Padding(
                       padding: EdgeInsets.only(top: 6),
                       child: Text(
-                        'Completa los datos del usuario para habilitar esta opción.',
+                        'Completa los datos del usuario para habilitar estas '
+                        'opciones.',
                         style: TextStyle(fontSize: 12, color: kTextoSecundario),
                       ),
                     ),
@@ -597,7 +805,7 @@ class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
   }
 }
 
-//Debloqueo manual: tarjeta
+// Desbloqueo manual con motivo obligatorio.
 class _TarjetaDesbloqueoManual extends StatefulWidget {
   const _TarjetaDesbloqueoManual({
     required this.motivo,
@@ -621,9 +829,9 @@ class _TarjetaDesbloqueoManualState extends State<_TarjetaDesbloqueoManual> {
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color:        Colors.white,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(10),
-        border:       Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
       ),
       child: Form(
         key: _formKey,
@@ -633,25 +841,24 @@ class _TarjetaDesbloqueoManualState extends State<_TarjetaDesbloqueoManual> {
             const Text(
               'Desbloqueo manual',
               style: TextStyle(
-                fontSize:   16,
+                fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color:      Color(0xFF111827),
+                color: Color(0xFF111827),
               ),
             ),
             const SizedBox(height: 16),
 
-            // Etiqueta del campo
             RichText(
               text: const TextSpan(
-                text:  'Motivo del desbloqueo',
+                text: 'Motivo del desbloqueo',
                 style: TextStyle(
-                  fontSize:   13,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color:      Color(0xFF374151),
+                  color: Color(0xFF374151),
                 ),
                 children: [
                   TextSpan(
-                    text:  ' *',
+                    text: ' *',
                     style: TextStyle(color: Colors.red),
                   ),
                 ],
@@ -659,10 +866,9 @@ class _TarjetaDesbloqueoManualState extends State<_TarjetaDesbloqueoManual> {
             ),
             const SizedBox(height: 6),
 
-            // Textarea
             TextFormField(
               controller: widget.motivo,
-              maxLines:   4,
+              maxLines: 4,
               style: const TextStyle(fontSize: 14),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
@@ -671,68 +877,77 @@ class _TarjetaDesbloqueoManualState extends State<_TarjetaDesbloqueoManual> {
                 return null;
               },
               decoration: InputDecoration(
-                hintText:  'Escribe aquí',
+                hintText: 'Escribe aquí',
                 hintStyle: const TextStyle(
-                  color: Color(0xFFADB5BD), fontSize: 14,
+                  color: Color(0xFFADB5BD),
+                  fontSize: 14,
                 ),
                 contentPadding: const EdgeInsets.all(12),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(6),
-                  borderSide:   const BorderSide(color: Color(0xFFCED4DA)),
+                  borderSide: const BorderSide(color: Color(0xFFCED4DA)),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(6),
-                  borderSide:   const BorderSide(color: kBotonColor, width: 1.5),
+                  borderSide: const BorderSide(color: kBotonColor, width: 1.5),
                 ),
-                filled:    true,
+                filled: true,
                 fillColor: Colors.white,
               ),
             ),
             const SizedBox(height: 8),
 
-            // Texto helper
             const Text(
-              'Obligatorio. El motivo quedará registrado en la actividad de la '
-              'cuenta.\nVerifica la identidad de la persona antes de desbloquear '
-              'el acceso.',
-              style: TextStyle(fontSize: 12, color: kTextoSecundario, height: 1.5),
+              'Obligatorio. El motivo quedará registrado en la actividad de '
+              'la cuenta.\nVerifica la identidad de la persona antes de '
+              'desbloquear el acceso.',
+              style: TextStyle(
+                fontSize: 12,
+                color: kTextoSecundario,
+                height: 1.5,
+              ),
             ),
             const SizedBox(height: 20),
 
-            // Botón desbloquear
             OutlinedButton(
               onPressed: widget.tieneDatosSeleccionados
                   ? () async {
                       if (!_formKey.currentState!.validate()) return;
                       final confirmado = await ArgosDialogo.mostrarConfirmacion(
                         context,
-                        titulo:  '¿Está seguro de desbloquear la cuenta?',
-                        mensaje: 'Se registrará el motivo y se desbloqueará el acceso.',
+                        titulo: '¿Está seguro de desbloquear la cuenta?',
+                        mensaje:
+                            'Se registrará el motivo y se desbloqueará el '
+                            'acceso.',
                       );
-                      if (!context.mounted) return;
+                      if (!mounted) return;
                       if (confirmado) {
-                        // TODO: llamar al API para registrar el desbloqueo con el motivo
+                        // TODO: conectar con el endpoint de desbloqueo
+                        // manual cuando el API lo exponga.
                         await ArgosDialogo.mostrar(
-                          context,
-                          titulo:  'Cuenta desbloqueada con éxito',
+                          this.context,
+                          titulo: 'Cuenta desbloqueada con éxito',
                           mensaje: 'El desbloqueo se registró correctamente.',
-                          tipo:    TipoDialogoArgos.exito,
+                          tipo: TipoDialogoArgos.exito,
                         );
                       } else {
-                        if (!context.mounted) return;
+                        if (!mounted) return;
                         await ArgosDialogo.mostrar(
-                          context,
-                          titulo:  'Desbloqueo cancelado',
+                          this.context,
+                          titulo: 'Desbloqueo cancelado',
                           mensaje: 'No se realizó ningún cambio en la cuenta.',
-                          tipo:    TipoDialogoArgos.cancelado,
+                          tipo: TipoDialogoArgos.cancelado,
                         );
                       }
                     }
                   : null,
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFF374151),
-                side:    const BorderSide(color: Color(0xFFD1D5DB)),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                side: const BorderSide(color: Color(0xFFD1D5DB)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(6),
                 ),
@@ -757,23 +972,25 @@ class _TarjetaDesbloqueoManualState extends State<_TarjetaDesbloqueoManual> {
   }
 }
 
-//Formularios
+// Campos reutilizables del formulario.
 class _CampoTexto extends StatelessWidget {
   const _CampoTexto({
     required this.label,
     required this.controller,
-    this.requerido   = false,
+    this.requerido = false,
     this.soloLectura = false,
+    this.ocultar = false,
     this.hint,
     this.validator,
   });
 
-  final String                label;
+  final String label;
   final TextEditingController controller;
-  final bool                  requerido;
-  final bool                  soloLectura;
-  final String?               hint;
-  final String? Function(String?)?  validator;
+  final bool requerido;
+  final bool soloLectura;
+  final bool ocultar;
+  final String? hint;
+  final String? Function(String?)? validator;
 
   @override
   Widget build(BuildContext context) {
@@ -782,16 +999,16 @@ class _CampoTexto extends StatelessWidget {
       children: [
         RichText(
           text: TextSpan(
-            text:  label,
+            text: label,
             style: const TextStyle(
-              fontSize:   13,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
-              color:      Color(0xFF374151),
+              color: Color(0xFF374151),
             ),
             children: requerido
                 ? const [
                     TextSpan(
-                      text:  ' *',
+                      text: ' *',
                       style: TextStyle(color: Colors.red),
                     ),
                   ]
@@ -800,37 +1017,32 @@ class _CampoTexto extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         TextFormField(
-          controller:  controller,
-          readOnly:    soloLectura,
-          validator:   validator,
-          style: TextStyle(
-            fontSize: 14,
-            color: soloLectura ? kTextoSecundario : const Color(0xFF111827),
-          ),
+          controller: controller,
+          readOnly: soloLectura,
+          obscureText: ocultar,
+          validator: validator,
+          style: const TextStyle(fontSize: 14, color: Color(0xFF111827)),
           decoration: InputDecoration(
-            hintText:  hint,
-            hintStyle: const TextStyle(
-              color: Color(0xFFADB5BD), fontSize: 14,
-            ),
+            hintText: hint,
+            hintStyle: const TextStyle(color: Color(0xFFADB5BD), fontSize: 14),
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12, vertical: 12,
+              horizontal: 12,
+              vertical: 12,
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(6),
-              borderSide:   const BorderSide(color: Color(0xFFCED4DA)),
+              borderSide: const BorderSide(color: Color(0xFFCED4DA)),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(6),
-              borderSide:   const BorderSide(color: kBotonColor, width: 1.5),
+              borderSide: const BorderSide(color: kBotonColor, width: 1.5),
             ),
             disabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(6),
-              borderSide:   const BorderSide(color: Color(0xFFE5E7EB)),
+              borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
             ),
-            filled:    true,
-            fillColor: soloLectura
-                ? const Color(0xFFF9FAFB)
-                : Colors.white,
+            filled: true,
+            fillColor: Colors.white,
           ),
         ),
       ],
@@ -847,11 +1059,11 @@ class _CampoDropdown extends StatelessWidget {
     this.requerido = false,
   });
 
-  final String                label;
-  final List<String>          opciones;
-  final String                valorActual;
+  final String label;
+  final List<String> opciones;
+  final String valorActual;
   final ValueChanged<String?> onCambiado;
-  final bool                  requerido;
+  final bool requerido;
 
   @override
   Widget build(BuildContext context) {
@@ -860,16 +1072,16 @@ class _CampoDropdown extends StatelessWidget {
       children: [
         RichText(
           text: TextSpan(
-            text:  label,
+            text: label,
             style: const TextStyle(
-              fontSize:   13,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
-              color:      Color(0xFF374151),
+              color: Color(0xFF374151),
             ),
             children: requerido
                 ? const [
                     TextSpan(
-                      text:  ' *',
+                      text: ' *',
                       style: TextStyle(color: Colors.red),
                     ),
                   ]
@@ -881,17 +1093,18 @@ class _CampoDropdown extends StatelessWidget {
           initialValue: valorActual,
           decoration: InputDecoration(
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12, vertical: 12,
+              horizontal: 12,
+              vertical: 12,
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(6),
-              borderSide:   const BorderSide(color: Color(0xFFCED4DA)),
+              borderSide: const BorderSide(color: Color(0xFFCED4DA)),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(6),
-              borderSide:   const BorderSide(color: kBotonColor, width: 1.5),
+              borderSide: const BorderSide(color: kBotonColor, width: 1.5),
             ),
-            filled:    true,
+            filled: true,
             fillColor: Colors.white,
           ),
           items: opciones

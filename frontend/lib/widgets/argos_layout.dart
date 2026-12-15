@@ -1,86 +1,119 @@
-
 import 'package:material_ui/material_ui.dart';
-//Colores de las pantallas y elementos: compartido
-const Color kNavbarColor      = Color(0xFF1B2A4A);
-const Color kSidebarColor     = Color(0xFF1E2D4A);
-const Color kSubNavColor      = Color(0xFF2A4494);
-const Color kBotonColor       = Color(0xFF2A4494);
-const Color kFondoColor       = Color(0xFFF0F2F5);
-const Color kTextoSecundario  = Color(0xFF6B7280);
 
+// ─── Constante de breakpoint ─────────────────────────────────────────────────
+// Pantallas con ancho >= 700 usan sidebar fijo; las menores usan Drawer.
+const double kBreakpointMovil = 700;
+
+bool esPantallaMovil(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < kBreakpointMovil;
+
+//Colores de las pantallas y elementos: compartido
+const Color kNavbarColor = Color(0xFF1B2A4A);
+const Color kSidebarColor = Color(0xFF1E2D4A);
+const Color kSubNavColor = Color(0xFF2A4494);
+const Color kBotonColor = Color(0xFF2A4494);
+const Color kFondoColor = Color(0xFFF0F2F5);
+const Color kTextoSecundario = Color(0xFF6B7280);
+
+// ─── Navbar responsiva ───────────────────────────────────────────────────────
 //Barra de navegacion
 class ArgosNavbar extends StatelessWidget {
   const ArgosNavbar({
     super.key,
     required this.nombreUsuario,
     required this.onCerrarSesion,
+    this.onAbrirDrawer,
   });
 
-  final String       nombreUsuario;
+  final String nombreUsuario;
   final VoidCallback onCerrarSesion;
+  // Si se pasa, en móvil se muestra el ícono de menú hamburguesa.
+  final VoidCallback? onAbrirDrawer;
 
   @override
   Widget build(BuildContext context) {
+    final movil = esPantallaMovil(context);
+
     return Container(
       color: kNavbarColor,
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+      padding: EdgeInsets.symmetric(
+        horizontal: movil ? 16 : 32,
+        vertical: movil ? 10 : 14,
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
             children: [
+              // Hamburger en móvil.
+              if (movil && onAbrirDrawer != null) ...[
+                InkWell(
+                  onTap: onAbrirDrawer,
+                  borderRadius: BorderRadius.circular(4),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(Icons.menu, color: Colors.white, size: 22),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
               const Text(
                 'ARGOS',
                 style: TextStyle(
-                  color:         Colors.white,
-                  fontSize:      18,
-                  fontWeight:    FontWeight.bold,
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
                   letterSpacing: 1.2,
                 ),
               ),
-              const SizedBox(width: 10),
-              Container(width: 1, height: 16, color: Colors.white38),
-              const SizedBox(width: 10),
-              const Text(
-                'CENTRO DE MONITOREO',
-                style: TextStyle(
-                  color:         Colors.white70,
-                  fontSize:      11,
-                  letterSpacing: 1.5,
+              if (!movil) ...[
+                const SizedBox(width: 10),
+                Container(width: 1, height: 16, color: Colors.white38),
+                const SizedBox(width: 10),
+                const Text(
+                  'CENTRO DE MONITOREO',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 11,
+                    letterSpacing: 1.5,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
 
-          // Usuario y cerrar sesión 
+          // Usuario y cerrar sesión.
           Row(
             children: [
-              Text(
-                nombreUsuario,
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
-              ),
-              const SizedBox(width: 20),
+              if (!movil)
+                Text(
+                  nombreUsuario,
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+              SizedBox(width: movil ? 0 : 20),
               InkWell(
-                // Muestra diálogo de confirmación antes de cerrar sesión.
                 onTap: () async {
                   final confirmado = await ArgosDialogo.mostrarConfirmacion(
                     context,
-                    titulo:              'Confirmación',
-                    mensaje:             '¿Esta seguro de cerrar su sesión?\n\nConfirme para cerrar la sesión.',
-                    etiquetaConfirmar:   'Confirmar',
-                    etiquetaCancelar:    'Cancelar',
-                    tipo:                TipoDialogoArgos.info,
+                    titulo: 'Confirmación',
+                    mensaje: '¿Esta seguro de cerrar su sesión?\n\nConfirme para cerrar la sesión.',
+                    etiquetaConfirmar: 'Confirmar',
+                    etiquetaCancelar: 'Cancelar',
+                    tipo: TipoDialogoArgos.info,
                   );
                   if (confirmado) onCerrarSesion();
                 },
                 borderRadius: BorderRadius.circular(4),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   child: Text(
-                    'Cerrar sesión',
-                    style: TextStyle(
-                      color:      Colors.white,
-                      fontSize:   13,
+                    movil ? 'Salir' : 'Cerrar sesión',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -101,17 +134,19 @@ class ArgosSubNavbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final movil = esPantallaMovil(context);
     return Container(
       color: kSubNavColor,
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 9),
+      padding: EdgeInsets.symmetric(horizontal: movil ? 16 : 32, vertical: 9),
       child: Text(
         texto,
         style: const TextStyle(
-          color:      Colors.white,
-          fontSize:   13,
+          color: Colors.white,
+          fontSize: 13,
           fontWeight: FontWeight.w500,
         ),
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }
@@ -125,7 +160,7 @@ class ArgosFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Text(
         'ARGOS · Operación segura · ${DateTime.now().year}',
         style: const TextStyle(fontSize: 11, color: kTextoSecundario),
@@ -134,11 +169,121 @@ class ArgosFooter extends StatelessWidget {
   }
 }
 
-// Badges: Rojo para anomalias 
+// ─── Scaffold responsivo compartido ─────────────────────────────────────────
+// En escritorio (>= 700px): navbar + subnavbar + [sidebar|contenido] + footer.
+// En móvil  (< 700px):      navbar con hamburguesa + subnavbar + contenido
+//                           + Drawer deslizable con el sidebar.
+class ArgosScaffoldResponsivo extends StatelessWidget {
+  const ArgosScaffoldResponsivo({
+    super.key,
+    required this.nombreUsuario,
+    required this.textoSubNavbar,
+    required this.sidebar,
+    required this.contenido,
+    required this.onCerrarSesion,
+  });
+
+  final String nombreUsuario;
+  final String textoSubNavbar;
+  final Widget sidebar;
+  final Widget contenido;
+  final VoidCallback onCerrarSesion;
+
+  @override
+  Widget build(BuildContext context) {
+    final movil = esPantallaMovil(context);
+
+    if (movil) {
+      return Scaffold(
+        backgroundColor: kFondoColor,
+        // El drawer muestra el sidebar completo desde la izquierda.
+        drawer: Drawer(
+          width: 220,
+          backgroundColor: kSidebarColor,
+          child: SafeArea(child: sidebar),
+        ),
+        body: SafeArea(
+          child: Builder(
+            builder: (ctx) {
+              return Column(
+                children: [
+                  ArgosNavbar(
+                    nombreUsuario: nombreUsuario,
+                    onCerrarSesion: onCerrarSesion,
+                    onAbrirDrawer: () => Scaffold.of(ctx).openDrawer(),
+                  ),
+                  ArgosSubNavbar(texto: textoSubNavbar),
+                  Expanded(child: contenido),
+                  const ArgosFooter(),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    // Escritorio: layout original con sidebar fijo.
+    return Scaffold(
+      backgroundColor: kFondoColor,
+      body: SafeArea(
+        child: Column(
+          children: [
+            ArgosNavbar(
+              nombreUsuario: nombreUsuario,
+              onCerrarSesion: onCerrarSesion,
+            ),
+            ArgosSubNavbar(texto: textoSubNavbar),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  sidebar,
+                  Expanded(child: contenido),
+                ],
+              ),
+            ),
+            const ArgosFooter(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Widget que hace el layout Row([sidebar, contenido]) responsivo ──────────
+// Úsalo en lugar de Row directamente cuando el sidebar sea opcional en móvil.
+class ArgosLayoutContenido extends StatelessWidget {
+  const ArgosLayoutContenido({
+    super.key,
+    required this.sidebar,
+    required this.contenido,
+  });
+
+  final Widget sidebar;
+  final Widget contenido;
+
+  @override
+  Widget build(BuildContext context) {
+    if (esPantallaMovil(context)) {
+      // En móvil el sidebar ya está en el Drawer del ArgosScaffoldResponsivo
+      // o se puede ignorar; solo se muestra el contenido.
+      return contenido;
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        sidebar,
+        Expanded(child: contenido),
+      ],
+    );
+  }
+}
+
 class BadgeRojo extends StatelessWidget {
   const BadgeRojo({super.key, required this.texto, this.icono});
 
-  final String  texto;
+  final String texto;
   final IconData? icono;
 
   @override
@@ -146,9 +291,9 @@ class BadgeRojo extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color:        const Color(0xFFFEE2E2),
+        color: const Color(0xFFFEE2E2),
         borderRadius: BorderRadius.circular(20),
-        border:       Border.all(color: const Color(0xFFFCA5A5)),
+        border: Border.all(color: const Color(0xFFFCA5A5)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -156,14 +301,14 @@ class BadgeRojo extends StatelessWidget {
           Icon(
             icono ?? Icons.error_outline,
             color: const Color(0xFFDC2626),
-            size:  13,
+            size: 13,
           ),
           const SizedBox(width: 4),
           Text(
             texto,
             style: const TextStyle(
-              fontSize:   12,
-              color:      Color(0xFF991B1B),
+              fontSize: 12,
+              color: Color(0xFF991B1B),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -177,7 +322,7 @@ class BadgeRojo extends StatelessWidget {
 class BadgeAzul extends StatelessWidget {
   const BadgeAzul({super.key, required this.texto, this.icono});
 
-  final String   texto;
+  final String texto;
   final IconData? icono;
 
   @override
@@ -185,9 +330,9 @@ class BadgeAzul extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color:        const Color(0xFFEFF6FF),
+        color: const Color(0xFFEFF6FF),
         borderRadius: BorderRadius.circular(20),
-        border:       Border.all(color: const Color(0xFFBFDBFE)),
+        border: Border.all(color: const Color(0xFFBFDBFE)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -195,14 +340,14 @@ class BadgeAzul extends StatelessWidget {
           Icon(
             icono ?? Icons.info_outline,
             color: const Color(0xFF2563EB),
-            size:  13,
+            size: 13,
           ),
           const SizedBox(width: 4),
           Text(
             texto,
             style: const TextStyle(
-              fontSize:   12,
-              color:      Color(0xFF1D4ED8),
+              fontSize: 12,
+              color: Color(0xFF1D4ED8),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -216,7 +361,7 @@ class BadgeAzul extends StatelessWidget {
 class BadgeVerde extends StatelessWidget {
   const BadgeVerde({super.key, required this.texto, this.icono});
 
-  final String    texto;
+  final String texto;
   final IconData? icono;
 
   @override
@@ -224,9 +369,9 @@ class BadgeVerde extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color:        const Color(0xFFDCFCE7),
+        color: const Color(0xFFDCFCE7),
         borderRadius: BorderRadius.circular(20),
-        border:       Border.all(color: const Color(0xFF86EFAC)),
+        border: Border.all(color: const Color(0xFF86EFAC)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -234,14 +379,14 @@ class BadgeVerde extends StatelessWidget {
           Icon(
             icono ?? Icons.check_circle_outline,
             color: const Color(0xFF16A34A),
-            size:  13,
+            size: 13,
           ),
           const SizedBox(width: 4),
           Text(
             texto,
             style: const TextStyle(
-              fontSize:   12,
-              color:      Color(0xFF15803D),
+              fontSize: 12,
+              color: Color(0xFF15803D),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -255,7 +400,7 @@ class BadgeVerde extends StatelessWidget {
 class BadgeAmarillo extends StatelessWidget {
   const BadgeAmarillo({super.key, required this.texto, this.icono});
 
-  final String    texto;
+  final String texto;
   final IconData? icono;
 
   @override
@@ -263,9 +408,9 @@ class BadgeAmarillo extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color:        const Color(0xFFFEF9C3),
+        color: const Color(0xFFFEF9C3),
         borderRadius: BorderRadius.circular(20),
-        border:       Border.all(color: const Color(0xFFFDE047)),
+        border: Border.all(color: const Color(0xFFFDE047)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -273,14 +418,14 @@ class BadgeAmarillo extends StatelessWidget {
           Icon(
             icono ?? Icons.warning_amber_outlined,
             color: const Color(0xFF854D0E),
-            size:  13,
+            size: 13,
           ),
           const SizedBox(width: 4),
           Text(
             texto,
             style: const TextStyle(
-              fontSize:   12,
-              color:      Color(0xFF854D0E),
+              fontSize: 12,
+              color: Color(0xFF854D0E),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -301,17 +446,17 @@ class ArgosDialogo {
     BuildContext context, {
     required String titulo,
     required String mensaje,
-    TipoDialogoArgos tipo         = TipoDialogoArgos.exito,
-    String           etiquetaBoton = 'Entendido',
+    TipoDialogoArgos tipo = TipoDialogoArgos.exito,
+    String etiquetaBoton = 'Entendido',
   }) {
     return showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _DialogoArgos(
-        titulo:         titulo,
-        mensaje:        mensaje,
-        tipo:           tipo,
-        etiquetaBoton:  etiquetaBoton,
+        titulo: titulo,
+        mensaje: mensaje,
+        tipo: tipo,
+        etiquetaBoton: etiquetaBoton,
         esConfirmacion: false,
       ),
     );
@@ -323,19 +468,19 @@ class ArgosDialogo {
     required String titulo,
     required String mensaje,
     String etiquetaConfirmar = 'Confirmar',
-    String etiquetaCancelar  = 'Cancelar',
-    TipoDialogoArgos tipo    = TipoDialogoArgos.info,
+    String etiquetaCancelar = 'Cancelar',
+    TipoDialogoArgos tipo = TipoDialogoArgos.info,
   }) async {
     final resultado = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _DialogoArgos(
-        titulo:              titulo,
-        mensaje:             mensaje,
-        tipo:                tipo,
-        etiquetaBoton:       etiquetaConfirmar,
-        etiquetaCancelar:    etiquetaCancelar,
-        esConfirmacion:      true,
+        titulo: titulo,
+        mensaje: mensaje,
+        tipo: tipo,
+        etiquetaBoton: etiquetaConfirmar,
+        etiquetaCancelar: etiquetaCancelar,
+        esConfirmacion: true,
       ),
     );
     return resultado ?? false;
@@ -352,19 +497,31 @@ class _DialogoArgos extends StatelessWidget {
     this.etiquetaCancelar,
   });
 
-  final String           titulo;
-  final String           mensaje;
+  final String titulo;
+  final String mensaje;
   final TipoDialogoArgos tipo;
-  final String           etiquetaBoton;
-  final String?          etiquetaCancelar;
-  final bool             esConfirmacion;
+  final String etiquetaBoton;
+  final String? etiquetaCancelar;
+  final bool esConfirmacion;
 
   ({IconData icono, Color color}) get _estilo => switch (tipo) {
-        TipoDialogoArgos.exito     => (icono: Icons.check_circle_outline, color: const Color(0xFF16A34A)),
-        TipoDialogoArgos.cancelado => (icono: Icons.cancel_outlined,      color: const Color(0xFFCA8A04)),
-        TipoDialogoArgos.error     => (icono: Icons.error_outline,         color: const Color(0xFFDC2626)),
-        TipoDialogoArgos.info      => (icono: Icons.info_outline,          color: const Color(0xFF2563EB)),
-      };
+    TipoDialogoArgos.exito => (
+      icono: Icons.check_circle_outline,
+      color: const Color(0xFF16A34A),
+    ),
+    TipoDialogoArgos.cancelado => (
+      icono: Icons.cancel_outlined,
+      color: const Color(0xFFCA8A04),
+    ),
+    TipoDialogoArgos.error => (
+      icono: Icons.error_outline,
+      color: const Color(0xFFDC2626),
+    ),
+    TipoDialogoArgos.info => (
+      icono: Icons.info_outline,
+      color: const Color(0xFF2563EB),
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -378,8 +535,8 @@ class _DialogoArgos extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(28, 28, 28, 20),
           child: Column(
-            mainAxisSize:        MainAxisSize.min,
-            crossAxisAlignment:  CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Título con ícono
               Row(
@@ -390,9 +547,9 @@ class _DialogoArgos extends StatelessWidget {
                     child: Text(
                       titulo,
                       style: const TextStyle(
-                        fontSize:   16,
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color:      Color(0xFF111827),
+                        color: Color(0xFF111827),
                       ),
                     ),
                   ),
@@ -404,8 +561,8 @@ class _DialogoArgos extends StatelessWidget {
                 mensaje,
                 style: const TextStyle(
                   fontSize: 14,
-                  color:    Color(0xFF374151),
-                  height:   1.5,
+                  color: Color(0xFF374151),
+                  height: 1.5,
                 ),
               ),
               const SizedBox(height: 24),
@@ -421,7 +578,8 @@ class _DialogoArgos extends StatelessWidget {
                       style: TextButton.styleFrom(
                         foregroundColor: kTextoSecundario,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 10,
+                          horizontal: 16,
+                          vertical: 10,
                         ),
                       ),
                       child: Text(etiquetaCancelar ?? 'Cancelar'),
@@ -431,14 +589,14 @@ class _DialogoArgos extends StatelessWidget {
 
                   // Botón principal
                   ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(
-                      esConfirmacion ? true : null,
-                    ),
+                    onPressed: () =>
+                        Navigator.of(context).pop(esConfirmacion ? true : null),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: kBotonColor,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 10,
+                        horizontal: 20,
+                        vertical: 10,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(6),

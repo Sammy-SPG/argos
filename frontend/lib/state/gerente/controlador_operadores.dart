@@ -1,94 +1,70 @@
 import 'package:flutter/foundation.dart';
+import 'package:frontend/services/gerente/operador_service.dart';
 
-// Resumen de un operador para mostrar en la tabla.
-// reemplazar por un DTO real del API.
-class ResumenOperador {
-  const ResumenOperador({
-    required this.id,
-    required this.nombre,
-    required this.apellido,
-    required this.identificador,
-    required this.rol,
-    required this.sucursal,
-    required this.estado,
-  });
-
-  final String id;
-  final String nombre;
-  final String apellido;
-  final String identificador;
-  final String rol;
-  final String sucursal;
-
-  // 'Activo' | 'Inactivo' | 'Bloqueado'
-  final String estado;
-}
-
-// Controlador del listado de operadores del gerente.
-//  recibir OperadorService por inyección.
+// Controlador del listado de operadores de la sucursal del gerente.
 class ControladorOperadores extends ChangeNotifier {
-  // true mientras se realiza una operación asíncrona.
+  ControladorOperadores({required this.token, required this.sucursalId})
+    : _service = OperadorService(token: token);
+
+  final String token;
+  final int sucursalId;
+  final OperadorService _service;
+
   bool cargando = false;
+  List<OperadorResumen> operadores = [];
+  String? error;
 
-  // Lista completa sin filtros, cargada una sola vez.
-  List<ResumenOperador> _todos = [];
-
-  // Lista filtrada que muestra la tabla.
-  List<ResumenOperador> operadoresFiltrados = [];
-
-  // Operador seleccionado para abrir su ficha; null si ninguno.
-  ResumenOperador? seleccionado;
-
-  // Mensaje de error; null si no hay error.
-  String? mensajeError;
-
-  // Carga la lista completa de operadores de la sucursal.
-  //  usar OperadorService para petición real.
-  Future<void> cargarOperadores() async {
+  // Lista de operadores/usuarios según alcance.
+  // Si sucursalId == 0 el llamante es administrador (alcance global):
+  // no se envía sucursalId al controlador y el backend devuelve todos.
+  Future<void> cargar({String busqueda = '', String estado = 'Todos'}) async {
     cargando = true;
+    error = null;
     notifyListeners();
 
-    await Future.delayed(const Duration(milliseconds: 200));
+    final texto = busqueda.trim();
+    final pareceIdentificador =
+        texto.isNotEmpty && RegExp(r'^[A-Za-z0-9\-]+$').hasMatch(texto);
 
-    _todos = const [
-      ResumenOperador(
-        id: '1', nombre: 'Ana', apellido: 'Pérez',
-        identificador: 'OP-001', rol: 'Operador',
-        sucursal: 'Centro', estado: 'Activo',
-      ),
-      ResumenOperador(
-        id: '2', nombre: 'Luis', apellido: 'Ramírez',
-        identificador: 'OP-002', rol: 'Operador',
-        sucursal: 'Centro', estado: 'Activo',
-      ),
-    ];
+    try {
+      operadores = await _service.listar(
+        nombre: pareceIdentificador ? null : (texto.isEmpty ? null : texto),
+        numeroControl: pareceIdentificador ? texto : null,
+        estado: estado,
+      );
+    } on ApiException catch (e) {
+      error = e.mensaje;
+      operadores = [];
+    } catch (_) {
+      error = 'Ocurrió un error inesperado.';
+      operadores = [];
+    }
 
-    operadoresFiltrados = [..._todos];
-    cargando            = false;
-    notifyListeners();
-  }
-
-  // Filtra la lista en memoria por nombre/identificador y por estado.
-  // Si estado es 'Todos' o vacío, no filtra por estado.
-  void filtrar(String nombre, String estado) {
-    final n = nombre.trim().toLowerCase();
-    final e = estado.trim();
-
-    operadoresFiltrados = _todos.where((op) {
-      final coincideNombre = n.isEmpty ||
-          op.nombre.toLowerCase().contains(n) ||
-          op.apellido.toLowerCase().contains(n) ||
-          op.identificador.toLowerCase().contains(n);
-      final coincideEstado = e.isEmpty || e == 'Todos' || op.estado == e;
-      return coincideNombre && coincideEstado;
-    }).toList();
-
+    cargando = false;
     notifyListeners();
   }
 
-  // Marca un operador como seleccionado para navegar a su ficha.
-  void seleccionar(ResumenOperador operador) {
-    seleccionado = operador;
-    notifyListeners();
+  // Registra un operador nuevo en la sucursal de la sesión.
+  // Devuelve null cuando todo salió bien si no, el mensaje de error.
+  Future<String?> registrar({
+    required String nombre,
+    required String apellido,
+    required String numeroControl,
+    required String contrasena,
+  }) async {
+    try {
+      await _service.crear(
+        nombre: nombre,
+        apellido: apellido,
+        numeroControl: numeroControl,
+        contrasena: contrasena,
+        sucursalId: sucursalId,
+      );
+      return null;
+    } on ApiException catch (e) {
+      return e.mensaje;
+    } catch (_) {
+      return 'Ocurrió un error inesperado.';
+    }
   }
 }

@@ -71,8 +71,10 @@ export async function actualizarPermisosUsuarios(
     try {
       await invalidarUsuario(id);
     } catch {
-      throw new Error(
-        `Los permisos del usuario ${id} se actualizaron en MySQL, pero no se pudo invalidar su caché. Restablezca Redis y repita la semilla.`,
+      // Redis caído: el backend opera sin caché y lee MySQL en cada petición.
+      // Se advierte para repetir la semilla cuando Redis vuelva a estar activo.
+      console.warn(
+        `Permisos del usuario ${id} actualizados en MySQL; Redis no disponible para invalidar su caché.`,
       );
     }
     resumen.push(resultado);
@@ -109,7 +111,7 @@ if (require.main === module) {
       console.error(error.message);
     } else {
       console.error(
-        'No se completó la semilla de permisos. Verifique MySQL y Redis y repita la operación; el reemplazo es idempotente.',
+        'No se completó la semilla de permisos. Verifique MySQL y repita la operación; el reemplazo es idempotente.',
       );
     }
     process.exitCode = 1;

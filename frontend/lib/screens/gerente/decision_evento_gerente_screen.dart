@@ -22,7 +22,7 @@ class _DecisionEventoGerenteScreenState
   Widget build(BuildContext context) {
     return GerenteBaseStructure(
       controlador: widget.controlador,
-      itemActivo:  6,
+      itemActivo: 7,
       child: _AreaContenido(controlador: widget.controlador),
     );
   }
@@ -249,9 +249,6 @@ class _FormularioDecision extends StatefulWidget {
 
 class _FormularioDecisionState extends State<_FormularioDecision> {
   // Opciones de decisión.
-  //       confirmar incidente real → evento_confirmacion
-  //       descartar (falsa alarma) → evento_descarte
-  //       resolver el evento       → evento_resolucion
   static const List<String> _opciones = [
     'Confirmar incidente real',
     'Descartar · Falsa alarma',

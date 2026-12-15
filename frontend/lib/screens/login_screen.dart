@@ -4,8 +4,7 @@ import 'package:frontend/state/controlador_sesion.dart';
 import 'package:material_ui/material_ui.dart';
 
 const Color _kNavbarColor = Color(0xFF1B2A4A);
-const Color _kSubNavColor = Color(0xFF2A4494);
-const Color _kBotonColor  = Color(0xFF2A4494);
+const Color _kBotonColor = Color(0xFF2A4494);
 const Color _kFondoColor = Color(0xFFF0F2F5);
 const Color _kTextoSecundario = Color(0xFF6B7280);
 
@@ -22,7 +21,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _identificador = TextEditingController();
-  final _contrasena    = TextEditingController();
+  final _contrasena = TextEditingController();
   bool _ocultarContrasena = true;
   bool _enviando = false;
   String? _error;
@@ -33,6 +32,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _contrasena.dispose();
     super.dispose();
   }
+
   // Valida el formulario y envía las credenciales al API.
   Future<void> _enviar() async {
     FocusScope.of(context).unfocus();
@@ -41,13 +41,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() {
       _enviando = true;
-      _error    = null;
+      _error = null;
     });
 
     try {
       await widget.controlador.iniciarSesion(
         numeroControl: _identificador.text.trim(),
-        contrasena:    _contrasena.text,
+        contrasena: _contrasena.text,
       );
     } on AuthException catch (e) {
       setState(() => _error = e.mensaje);
@@ -62,29 +62,31 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _kFondoColor,
-      body: Column(
-        children: [
-          const _NavbarArgos(),
-          const _SubNavbar(),
-          Expanded(
-            child: _ContenidoCentral(
-              formKey:            _formKey,
-              identificador:      _identificador,
-              contrasena:         _contrasena,
-              ocultarContrasena:  _ocultarContrasena,
-              enviando:           _enviando,
-              error:              _error,
-              onToggleContrasena: () =>
-                  setState(() => _ocultarContrasena = !_ocultarContrasena),
-              onEnviar: _enviar,
+      body: SafeArea(
+        child: Column(
+          children: [
+            const _NavbarArgos(),
+            Expanded(
+              child: _ContenidoCentral(
+                formKey: _formKey,
+                identificador: _identificador,
+                contrasena: _contrasena,
+                ocultarContrasena: _ocultarContrasena,
+                enviando: _enviando,
+                error: _error,
+                onToggleContrasena: () =>
+                    setState(() => _ocultarContrasena = !_ocultarContrasena),
+                onEnviar: _enviar,
+              ),
             ),
-          ),
-          const _Footer(),
-        ],
+            const _Footer(),
+          ],
+        ),
       ),
     );
   }
 }
+
 class _NavbarArgos extends StatelessWidget {
   const _NavbarArgos();
 
@@ -136,26 +138,6 @@ class _NavbarArgos extends StatelessWidget {
     );
   }
 }
-class _SubNavbar extends StatelessWidget {
-  const _SubNavbar();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: _kSubNavColor,
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 9),
-      child: const Text(
-        'Acceso y avisos compartidos',
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    );
-  }
-}
 
 class _ContenidoCentral extends StatelessWidget {
   const _ContenidoCentral({
@@ -169,34 +151,34 @@ class _ContenidoCentral extends StatelessWidget {
     required this.onEnviar,
   });
 
-  final GlobalKey<FormState>    formKey;
-  final TextEditingController   identificador;
-  final TextEditingController   contrasena;
-  final bool                    ocultarContrasena;
-  final bool                    enviando;
-  final String?                 error;
-  final VoidCallback            onToggleContrasena;
-  final VoidCallback            onEnviar;
+  final GlobalKey<FormState> formKey;
+  final TextEditingController identificador;
+  final TextEditingController contrasena;
+  final bool ocultarContrasena;
+  final bool enviando;
+  final String? error;
+  final VoidCallback onToggleContrasena;
+  final VoidCallback onEnviar;
 
   @override
   Widget build(BuildContext context) {
     final esEscritorio = MediaQuery.sizeOf(context).width >= 800;
 
     final tarjeta = _TarjetaFormulario(
-      formKey:            formKey,
-      identificador:      identificador,
-      contrasena:         contrasena,
-      ocultarContrasena:  ocultarContrasena,
-      enviando:           enviando,
-      error:              error,
+      formKey: formKey,
+      identificador: identificador,
+      contrasena: contrasena,
+      ocultarContrasena: ocultarContrasena,
+      enviando: enviando,
+      error: error,
       onToggleContrasena: onToggleContrasena,
-      onEnviar:           onEnviar,
+      onEnviar: onEnviar,
     );
 
     return SingleChildScrollView(
       padding: EdgeInsets.symmetric(
         horizontal: esEscritorio ? 64 : 24,
-        vertical:   48,
+        vertical: 48,
       ),
       child: esEscritorio
           ? Row(
@@ -208,15 +190,102 @@ class _ContenidoCentral extends StatelessWidget {
               ],
             )
           : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // "Bienvenido a ARGOS" encima del formulario en móvil.
+                const _BienvenidoMovil(),
+                const SizedBox(height: 20),
                 tarjeta,
                 const SizedBox(height: 32),
-                const _ColumnaIzquierda(),
+                // Recuadro "Cada señal cuenta..." debajo del formulario.
+                const _RecuadroFrase(),
               ],
             ),
     );
   }
 }
+
+// Título "Bienvenido" para móvil: aparece encima del formulario.
+class _BienvenidoMovil extends StatelessWidget {
+  const _BienvenidoMovil();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Bienvenido a ARGOS',
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF111827),
+            height: 1.1,
+          ),
+        ),
+        SizedBox(height: 4),
+        Text(
+          'Acceso para usuarios registrados',
+          style: TextStyle(fontSize: 14, color: _kTextoSecundario),
+        ),
+      ],
+    );
+  }
+}
+
+// Recuadro "Cada señal cuenta..." para móvil: aparece debajo del formulario.
+class _RecuadroFrase extends StatelessWidget {
+  const _RecuadroFrase();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Cada señal cuenta.\nCada respuesta protege.',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF1F2937),
+              height: 1.3,
+            ),
+          ),
+          SizedBox(height: 12),
+          Text(
+            'Centro de monitoreo de alarmas por sucursal. '
+            'Acceso exclusivo a personal autorizado.',
+            style: TextStyle(
+              fontSize: 13,
+              color: _kTextoSecundario,
+              height: 1.5,
+            ),
+          ),
+          SizedBox(height: 14),
+          Row(
+            children: [
+              _BadgeInfo(texto: 'Sesión protegida'),
+              SizedBox(width: 8),
+              Text('·', style: TextStyle(color: _kTextoSecundario)),
+              SizedBox(width: 8),
+              _BadgeInfo(texto: 'Registro de actividad'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Columna izquierda de escritorio: solo la frase grande, sin el título.
 class _ColumnaIzquierda extends StatelessWidget {
   const _ColumnaIzquierda();
 
@@ -225,22 +294,6 @@ class _ColumnaIzquierda extends StatelessWidget {
     return const Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Título principal
-        Text(
-          'Bienvenido a ARGOS',
-          style: TextStyle(
-            fontSize: 36,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF111827),
-            height: 1.1,
-          ),
-        ),
-        SizedBox(height: 8),
-        Text(
-          'Acceso para usuarios registrados',
-          style: TextStyle(fontSize: 15, color: _kTextoSecundario),
-        ),
-        SizedBox(height: 56),
         Text(
           'Cada señal cuenta.\nCada respuesta protege.',
           style: TextStyle(
@@ -254,11 +307,7 @@ class _ColumnaIzquierda extends StatelessWidget {
         Text(
           'Centro de monitoreo de alarmas por sucursal. '
           'Acceso exclusivo a personal autorizado.',
-          style: TextStyle(
-            fontSize: 14,
-            color: _kTextoSecundario,
-            height: 1.5,
-          ),
+          style: TextStyle(fontSize: 14, color: _kTextoSecundario, height: 1.5),
         ),
         SizedBox(height: 20),
         Row(
@@ -305,54 +354,56 @@ class _TarjetaFormulario extends StatelessWidget {
     required this.onEnviar,
   });
 
-  final GlobalKey<FormState>  formKey;
+  final GlobalKey<FormState> formKey;
   final TextEditingController identificador;
   final TextEditingController contrasena;
-  final bool                  ocultarContrasena;
-  final bool                  enviando;
-  final String?               error;
-  final VoidCallback          onToggleContrasena;
+  final bool ocultarContrasena;
+  final bool enviando;
+  final String? error;
+  final VoidCallback onToggleContrasena;
 
   final VoidCallback onEnviar;
 
   @override
   Widget build(BuildContext context) {
     return Card(
-      color:       Colors.white,
-      elevation:   3,
+      color: Colors.white,
+      elevation: 3,
       shadowColor: Colors.black12,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       child: Padding(
         padding: const EdgeInsets.all(28),
         child: Form(
-          key:  formKey,
+          key: formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize:       MainAxisSize.min,
+            mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
                 'Iniciar sesión',
                 style: TextStyle(
-                  fontSize:   18,
+                  fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color:      Color(0xFF111827),
+                  color: Color(0xFF111827),
                 ),
               ),
               const SizedBox(height: 20),
 
-              const _EtiquetaCampo(texto: 'Identificador de acceso', requerido: true),
+              const _EtiquetaCampo(
+                texto: 'Identificador de acceso',
+                requerido: true,
+              ),
               const SizedBox(height: 6),
               TextFormField(
-                controller:     identificador,
-                enabled:        !enviando,
-                autofillHints:  const [AutofillHints.username],
+                controller: identificador,
+                enabled: !enviando,
+                autofillHints: const [AutofillHints.username],
                 textInputAction: TextInputAction.next,
-                style:          const TextStyle(fontSize: 14),
-                decoration:     _decoracionCampo(hint: 'OP-001'),
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty)
-                        ? 'El identificador es obligatorio.'
-                        : null,
+                style: const TextStyle(fontSize: 14),
+                decoration: _decoracionCampo(hint: 'OP-001'),
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'El identificador es obligatorio.'
+                    : null,
               ),
               const SizedBox(height: 4),
               const Text(
@@ -364,16 +415,16 @@ class _TarjetaFormulario extends StatelessWidget {
               const _EtiquetaCampo(texto: 'Contraseña', requerido: true),
               const SizedBox(height: 6),
               TextFormField(
-                controller:      contrasena,
-                enabled:         !enviando,
-                obscureText:     ocultarContrasena,
-                autofillHints:   const [AutofillHints.password],
+                controller: contrasena,
+                enabled: !enviando,
+                obscureText: ocultarContrasena,
+                autofillHints: const [AutofillHints.password],
                 textInputAction: TextInputAction.done,
                 onFieldSubmitted: (_) => onEnviar(),
-                style:           const TextStyle(fontSize: 14),
+                style: const TextStyle(fontSize: 14),
                 decoration: _decoracionCampo(hint: '').copyWith(
                   suffixIcon: IconButton(
-                    tooltip:  ocultarContrasena ? 'Mostrar' : 'Ocultar',
+                    tooltip: ocultarContrasena ? 'Mostrar' : 'Ocultar',
                     iconSize: 18,
                     icon: Icon(
                       ocultarContrasena
@@ -384,10 +435,9 @@ class _TarjetaFormulario extends StatelessWidget {
                     onPressed: onToggleContrasena,
                   ),
                 ),
-                validator: (v) =>
-                    (v == null || v.isEmpty)
-                        ? 'La contraseña es obligatoria.'
-                        : null,
+                validator: (v) => (v == null || v.isEmpty)
+                    ? 'La contraseña es obligatoria.'
+                    : null,
               ),
               const SizedBox(height: 20),
 
@@ -401,10 +451,10 @@ class _TarjetaFormulario extends StatelessWidget {
                 child: ElevatedButton(
                   onPressed: enviando ? null : onEnviar,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor:         _kBotonColor,
-                    foregroundColor:         Colors.white,
+                    backgroundColor: _kBotonColor,
+                    foregroundColor: Colors.white,
                     disabledBackgroundColor: _kBotonColor.withAlpha(120),
-                    padding:   const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                     elevation: 1,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(6),
@@ -413,7 +463,7 @@ class _TarjetaFormulario extends StatelessWidget {
                   child: enviando
                       ? const SizedBox(
                           height: 18,
-                          width:  18,
+                          width: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             color: Colors.white,
@@ -422,7 +472,7 @@ class _TarjetaFormulario extends StatelessWidget {
                       : const Text(
                           'Iniciar sesión',
                           style: TextStyle(
-                            fontSize:   14,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -443,26 +493,26 @@ class _TarjetaFormulario extends StatelessWidget {
 
   InputDecoration _decoracionCampo({required String hint}) {
     return InputDecoration(
-      hintText:  hint.isEmpty ? null : hint,
+      hintText: hint.isEmpty ? null : hint,
       hintStyle: const TextStyle(color: Color(0xFFADB5BD), fontSize: 14),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide:   const BorderSide(color: Color(0xFFCED4DA)),
+        borderSide: const BorderSide(color: Color(0xFFCED4DA)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide:   const BorderSide(color: _kBotonColor, width: 1.5),
+        borderSide: const BorderSide(color: _kBotonColor, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide:   const BorderSide(color: Colors.red),
+        borderSide: const BorderSide(color: Colors.red),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide:   const BorderSide(color: Colors.red, width: 1.5),
+        borderSide: const BorderSide(color: Colors.red, width: 1.5),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      filled:    true,
+      filled: true,
       fillColor: Colors.white,
     );
   }
@@ -472,20 +522,25 @@ class _EtiquetaCampo extends StatelessWidget {
   const _EtiquetaCampo({required this.texto, this.requerido = false});
 
   final String texto;
-  final bool   requerido;
+  final bool requerido;
 
   @override
   Widget build(BuildContext context) {
     return RichText(
       text: TextSpan(
-        text:  texto,
+        text: texto,
         style: const TextStyle(
-          fontSize:   13,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
-          color:      Color(0xFF374151),
+          color: Color(0xFF374151),
         ),
         children: requerido
-            ? const [TextSpan(text: ' *', style: TextStyle(color: Colors.red))]
+            ? const [
+                TextSpan(
+                  text: ' *',
+                  style: TextStyle(color: Colors.red),
+                ),
+              ]
             : [],
       ),
     );
@@ -503,9 +558,9 @@ class _MensajeError extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color:        const Color(0xFFFEE2E2),
+        color: const Color(0xFFFEE2E2),
         borderRadius: BorderRadius.circular(6),
-        border:       Border.all(color: const Color(0xFFFCA5A5)),
+        border: Border.all(color: const Color(0xFFFCA5A5)),
       ),
       child: Row(
         children: [

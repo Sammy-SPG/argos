@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 class VideoFullscreenScreen extends StatelessWidget {
   const VideoFullscreenScreen({super.key, required this.etiquetaCamara});
 
-  /// Etiqueta de la cámara activa, p. ej. "Cámara 01 · Acceso principal".
+  /// Etiqueta de la cámara activa, p. ej. "Cámara 01 - Acceso principal".
   final String etiquetaCamara;
 
   @override

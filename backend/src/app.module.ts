@@ -10,6 +10,7 @@ import { PermisosGuard } from '@src/autorizacion/guards/permisos.guard';
 import { TestUserModule } from '@src/test/user/test-user.module';
 import { habilitarRutasTest } from '@src/test/test.config';
 import { UsuarioModule } from './usuario/usuario.module';
+import { GeografiaModule } from './geografia/geografia.module';
 import { MonitoreoModule } from './monitoreo/monitoreo.module';
 import { SucursalModule } from './sucursal/sucursal.module';
 
@@ -22,6 +23,7 @@ import { SucursalModule } from './sucursal/sucursal.module';
     UsuarioModule,
     SucursalModule,
     MonitoreoModule,
+    GeografiaModule,
   ],
   controllers: [AppController],
   providers: [

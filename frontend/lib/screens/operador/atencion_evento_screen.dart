@@ -7,9 +7,9 @@ import 'package:material_ui/material_ui.dart';
 
 //Camaras
 const List<String> _camaras = [
-  'Cámara 01 · Acceso principal',
-  'Cámara 02 · Pasillo norte',
-  'Cámara 03 · Estacionamiento',
+  'CÃ¡mara 01 Â· Acceso principal',
+  'CÃ¡mara 02 Â· Pasillo norte',
+  'CÃ¡mara 03 Â· Estacionamiento',
 ];
 
 class AtencionEventoScreen extends StatefulWidget {
@@ -22,10 +22,10 @@ class AtencionEventoScreen extends StatefulWidget {
 }
 
 class _AtencionEventoScreenState extends State<AtencionEventoScreen> {
-  // Índice de la cámara actualmente mostrada en el player.
+  // Ãndice de la cÃ¡mara actualmente mostrada en el player.
   int _indiceCamara = 0;
 
-  /// Avanza a la siguiente cámara
+  /// Avanza a la siguiente cÃ¡mara
   void _cambiarCamara() {
     setState(() {
       _indiceCamara = (_indiceCamara + 1) % _camaras.length;
@@ -43,7 +43,7 @@ class _AtencionEventoScreenState extends State<AtencionEventoScreen> {
     );
   }
 
-  /// Cierra sesión: limpia toda la pila de navegación y vuelve al Login.
+  /// Cierra sesiÃ³n: limpia toda la pila de navegaciÃ³n y vuelve al Login.
   Future<void> _cerrarSesion(BuildContext context) async {
     await widget.controlador.cerrarSesion();
     if (!context.mounted) return;
@@ -59,14 +59,14 @@ class _AtencionEventoScreenState extends State<AtencionEventoScreen> {
 
     return Scaffold(
       backgroundColor: kFondoColor,
-      body: Column(
+      body: SafeArea(child: Column(
         children: [
-          // Cerrar sesión limpia la pila
+          // Cerrar sesiÃ³n limpia la pila
           ArgosNavbar(
-            nombreUsuario:  '$nombre $apellido · $numeroControl',
+            nombreUsuario:  '$nombre $apellido Â· $numeroControl',
             onCerrarSesion: () => _cerrarSesion(context),
           ),
-          const ArgosSubNavbar(texto: 'Operador · Sucursal Centro'),
+          const ArgosSubNavbar(texto: 'Operador Â· Sucursal Centro'),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,6 +86,7 @@ class _AtencionEventoScreenState extends State<AtencionEventoScreen> {
           const ArgosFooter(),
         ],
       ),
+    ),
     );
   }
 }
@@ -124,7 +125,7 @@ class _Sidebar extends StatelessWidget {
                 Icon(Icons.person_outline, color: Colors.white, size: 16),
                 SizedBox(width: 10),
                 Flexible(
-                  child: Text('Atención del evento',
+                  child: Text('AtenciÃ³n del evento',
                       style: TextStyle(color: Colors.white, fontSize: 13,
                           fontWeight: FontWeight.w500)),
                 ),
@@ -142,7 +143,7 @@ class _Sidebar extends StatelessWidget {
                 Text('Monitoreo conectado',
                     style: TextStyle(color: Colors.white54, fontSize: 11)),
                 SizedBox(height: 2),
-                Text('31 oct 2026 · 18:42 h',
+                Text('31 oct 2026 Â· 18:42 h',
                     style: TextStyle(color: Colors.white38, fontSize: 11)),
               ],
             ),
@@ -177,28 +178,28 @@ class _AreaContenido extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: const [
-              Text('Atención del evento',
+              Text('AtenciÃ³n del evento',
                   style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold,
                       color: Color(0xFF111827))),
-              Text('31 de octubre de 2026 · 18:42 h',
+              Text('31 de octubre de 2026 Â· 18:42 h',
                   style: TextStyle(fontSize: 13, color: kTextoSecundario)),
             ],
           ),
           const SizedBox(height: 6),
           const Text(
-            'Evento 1042 · Intrusión · Sucursal Centro · Zona 03 / Acceso principal',
+            'Evento 1042 Â· IntrusiÃ³n Â· Sucursal Centro Â· Zona 03 / Acceso principal',
             style: TextStyle(fontSize: 13, color: kTextoSecundario),
           ),
           const SizedBox(height: 16),
 
-          // Botón tomar atención
+          // BotÃ³n tomar atenciÃ³n
           _BotonTomarAtencion(
             onPressed: () async {
               await ArgosDialogo.mostrar(
                 context,
-                titulo:  'Operación completada',
-                mensaje: 'Atención tomada con éxito\n\n'
-                    'La atención del evento se te asignó correctamente.',
+                titulo:  'OperaciÃ³n completada',
+                mensaje: 'AtenciÃ³n tomada con Ã©xito\n\n'
+                    'La atenciÃ³n del evento se te asignÃ³ correctamente.',
                 tipo: TipoDialogoArgos.exito,
               );
               if (!context.mounted) return;
@@ -214,9 +215,9 @@ class _AreaContenido extends StatelessWidget {
 
           // Banner
           const _BannerInfo(
-            texto: 'Evento disponible para atención\n'
-                'Toma la atención para asumir el seguimiento. '
-                'Si otra persona lo toma primero, se mostrará un aviso de asignación.',
+            texto: 'Evento disponible para atenciÃ³n\n'
+                'Toma la atenciÃ³n para asumir el seguimiento. '
+                'Si otra persona lo toma primero, se mostrarÃ¡ un aviso de asignaciÃ³n.',
           ),
           const SizedBox(height: 20),
 
@@ -286,7 +287,7 @@ class _ColumnaVideo extends StatelessWidget {
               const Center(child: Icon(Icons.videocam_outlined,
                   color: Colors.white24, size: 48)),
 
-              // Badge cámara activa (cambia con _indiceCamara)
+              // Badge cÃ¡mara activa (cambia con _indiceCamara)
               Positioned(
                 top: 10, left: 10,
                 child: Container(
@@ -298,7 +299,7 @@ class _ColumnaVideo extends StatelessWidget {
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     const Icon(Icons.circle, color: Colors.red, size: 8),
                     const SizedBox(width: 4),
-                    Text('En vivo · ${_camaras[indiceCamara].split(' · ').first}',
+                    Text('En vivo Â· ${_camaras[indiceCamara].split(' Â· ').first}',
                         style: const TextStyle(color: Colors.white, fontSize: 11)),
                   ]),
                 ),
@@ -318,7 +319,7 @@ class _ColumnaVideo extends StatelessWidget {
                     color: Colors.black54,
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  // Muestra la etiqueta de la cámara activa
+                  // Muestra la etiqueta de la cÃ¡mara activa
                   child: Text(_camaras[indiceCamara],
                       style: const TextStyle(color: Colors.white, fontSize: 11)),
                 ),
@@ -330,7 +331,7 @@ class _ColumnaVideo extends StatelessWidget {
 
         Row(
           children: [
-            // Cambiar cámara: cicla entre las cámaras disponibles
+            // Cambiar cÃ¡mara: cicla entre las cÃ¡maras disponibles
             OutlinedButton(
               onPressed: onCambiarCamara,
               style: OutlinedButton.styleFrom(
@@ -339,7 +340,7 @@ class _ColumnaVideo extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
               ),
-              child: const Text('Cambiar cámara', style: TextStyle(fontSize: 13)),
+              child: const Text('Cambiar cÃ¡mara', style: TextStyle(fontSize: 13)),
             ),
             const SizedBox(width: 10),
             // Ver solo el video: abre VideoFullscreenScreen
@@ -373,14 +374,14 @@ class _ColumnaContexto extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Sensor · 03 · Apertura de puerta',
+              const Text('Sensor Â· 03 Â· Apertura de puerta',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
                       color: Color(0xFF111827))),
               const SizedBox(height: 4),
-              const Text('Señal fuera de horario',
+              const Text('SeÃ±al fuera de horario',
                   style: TextStyle(fontSize: 13, color: kTextoSecundario)),
               const SizedBox(height: 10),
-              const Text('María López · Gerente',
+              const Text('MarÃ­a LÃ³pez Â· Gerente',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500,
                       color: Color(0xFF111827))),
               const SizedBox(height: 2),
@@ -388,12 +389,12 @@ class _ColumnaContexto extends StatelessWidget {
                   style: TextStyle(fontSize: 12, color: kTextoSecundario)),
               const SizedBox(height: 12),
               _BotonContacto(
-                texto: 'Copiar teléfono · Windows',
+                texto: 'Copiar telÃ©fono Â· Windows',
                 onPressed: () => _mostrarMenuCopiar(context),
               ),
               const SizedBox(height: 8),
               _BotonContacto(
-                texto: 'Llamar · Android',
+                texto: 'Llamar Â· Android',
                 onPressed: () => _mostrarMenuLlamadas(context),
               ),
             ],
@@ -407,7 +408,7 @@ class _ColumnaContexto extends StatelessWidget {
             children: [
               _FilaActividad(hora: '18:42 h', texto: 'Evento registrado'),
               SizedBox(height: 6),
-              _FilaActividad(hora: '', texto: 'Pendiente de asignación'),
+              _FilaActividad(hora: '', texto: 'Pendiente de asignaciÃ³n'),
             ],
           ),
         ),
@@ -417,20 +418,20 @@ class _ColumnaContexto extends StatelessWidget {
 }
 
 //Copiar telefono
-/// Muestra un diálogo con opciones de número de emergencia para copiar.
+/// Muestra un diÃ¡logo con opciones de nÃºmero de emergencia para copiar.
 void _mostrarMenuCopiar(BuildContext context) {
   const contactos = [
-    (icono: '🚒', nombre: 'Bomberos',               numero: '068'),
-    (icono: '🚔', nombre: 'Seguridad Pública',       numero: '911'),
-    (icono: '🚑', nombre: 'Cruz Roja / Ambulancia',  numero: '065'),
-    (icono: '👤', nombre: 'Encargado / Gerente',     numero: 'TODO: número real del API'),
+    (icono: 'ðŸš’', nombre: 'Bomberos',               numero: '068'),
+    (icono: 'ðŸš”', nombre: 'Seguridad PÃºblica',       numero: '911'),
+    (icono: 'ðŸš‘', nombre: 'Cruz Roja / Ambulancia',  numero: '065'),
+    (icono: 'ðŸ‘¤', nombre: 'Encargado / Gerente',     numero: 'TODO: nÃºmero real del API'),
   ];
 
   showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text(
-        'Copiar número telefónico',
+        'Copiar nÃºmero telefÃ³nico',
         style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
       ),
       contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
@@ -448,8 +449,8 @@ void _mostrarMenuCopiar(BuildContext context) {
               Clipboard.setData(ClipboardData(text: c.numero));
               ArgosDialogo.mostrar(
                 context,
-                titulo:  'Número copiado',
-                mensaje: 'El número ${c.numero} fue copiado al portapapeles.',
+                titulo:  'NÃºmero copiado',
+                mensaje: 'El nÃºmero ${c.numero} fue copiado al portapapeles.',
                 tipo:    TipoDialogoArgos.exito,
               );
             },
@@ -467,13 +468,13 @@ void _mostrarMenuCopiar(BuildContext context) {
 }
 
 //Menu de llamadas: Android
-/// Muestra un diálogo con opciones de contacto de emergencia.
+/// Muestra un diÃ¡logo con opciones de contacto de emergencia.
 void _mostrarMenuLlamadas(BuildContext context) {
   const contactos = [
-    (icono: '🚒', nombre: 'Bomberos',               numero: '068'),
-    (icono: '🚔', nombre: 'Seguridad Pública',       numero: '911'),
-    (icono: '🚑', nombre: 'Cruz Roja / Ambulancia',  numero: '065'),
-    (icono: '👤', nombre: 'Encargado / Gerente',     numero: 'TODO: número real del API'),
+    (icono: 'ðŸš’', nombre: 'Bomberos',               numero: '068'),
+    (icono: 'ðŸš”', nombre: 'Seguridad PÃºblica',       numero: '911'),
+    (icono: 'ðŸš‘', nombre: 'Cruz Roja / Ambulancia',  numero: '065'),
+    (icono: 'ðŸ‘¤', nombre: 'Encargado / Gerente',     numero: 'TODO: nÃºmero real del API'),
   ];
 
   showDialog<void>(
@@ -495,12 +496,12 @@ void _mostrarMenuLlamadas(BuildContext context) {
                 style: const TextStyle(fontSize: 12, color: kTextoSecundario)),
             onTap: () {
               Navigator.of(dialogContext).pop();
-              // TODO: en Android real usaría url_launcher con tel:
+              // TODO: en Android real usarÃ­a url_launcher con tel:
               ArgosDialogo.mostrar(
                 context,
                 titulo:  'Llamada iniciada',
-                mensaje: 'En dispositivos móviles se abrirá la app de teléfono '
-                    'con el número seleccionado.',
+                mensaje: 'En dispositivos mÃ³viles se abrirÃ¡ la app de telÃ©fono '
+                    'con el nÃºmero seleccionado.',
                 tipo: TipoDialogoArgos.info,
               );
             },
@@ -601,7 +602,7 @@ class _FilaActividad extends StatelessWidget {
   final String texto;
   @override
   Widget build(BuildContext context) {
-    return Text(hora.isEmpty ? texto : '$hora · $texto',
+    return Text(hora.isEmpty ? texto : '$hora Â· $texto',
         style: const TextStyle(fontSize: 13, color: Color(0xFF374151)));
   }
 }
@@ -614,7 +615,7 @@ class _BotonTomarAtencion extends StatelessWidget {
     return ElevatedButton.icon(
       onPressed: onPressed,
       icon: const Icon(Icons.person_add_outlined, size: 18),
-      label: const Text('Tomar atención',
+      label: const Text('Tomar atenciÃ³n',
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
       style: ElevatedButton.styleFrom(
         backgroundColor: kBotonColor, foregroundColor: Colors.white,

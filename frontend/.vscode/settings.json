@@ -1,0 +1,6 @@
+{
+  "dart.closingLabels": true,
+  "editor.inlayHints.enabled": "on",
+  "dart.previewFlutterUiGuides": true,
+  "dart.previewFlutterUiGuidesCustomTracking": true
+}
