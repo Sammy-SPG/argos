@@ -2,6 +2,7 @@ import 'package:frontend/screens/administrador/admin_base_structure.dart';
 import 'package:frontend/screens/administrador/avisos_escalamiento_admin_screen.dart';
 import 'package:frontend/screens/administrador/datos_horarios_admin_screen.dart';
 import 'package:frontend/screens/administrador/registrar_sucursal_screen.dart';
+import 'package:frontend/services/gerente/sucursal_service.dart';
 import 'package:frontend/state/controlador_sesion.dart';
 import 'package:frontend/widgets/argos_layout.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,27 @@ import 'package:material_ui/material_ui.dart';
 // Listado y administración de sucursales — administrador global.
 class SucursalesAdminScreen extends StatefulWidget {
   const SucursalesAdminScreen({super.key, required this.controlador});
+
+  static const _ruta = '/administrador/sucursales';
+
+  static Route<void> crearRuta(ControladorSesion controlador) =>
+      MaterialPageRoute(
+        settings: const RouteSettings(name: _ruta),
+        builder: (_) => SucursalesAdminScreen(controlador: controlador),
+      );
+
+  static void volverAlListado(
+    BuildContext context,
+    ControladorSesion controlador,
+  ) {
+    final navegador = Navigator.of(context);
+    var encontrado = false;
+    navegador.popUntil((ruta) {
+      encontrado = ruta.settings.name == _ruta;
+      return encontrado || ruta.isFirst;
+    });
+    if (!encontrado) navegador.push(crearRuta(controlador));
+  }
 
   final ControladorSesion controlador;
 
@@ -19,39 +41,35 @@ class SucursalesAdminScreen extends StatefulWidget {
 class _SucursalesAdminScreenState extends State<SucursalesAdminScreen> {
   final TextEditingController _busqueda = TextEditingController();
   String _estadoFiltro = 'Todas';
+  late Future<List<DatosSucursal>> _sucursales;
 
   static const List<String> _opcionesEstado = ['Todas', 'Activa', 'Inactiva'];
 
-  // Datos de ejemplo; sustituir por API GET /sucursales.
-  static const List<_DatosSucursal> _sucursales = [
-    _DatosSucursal(
-      id: 1,
-      nombre: 'Sucursal Centro',
-      idTexto: 'SUC-001',
-      ubicacion: 'Ciudad de México',
-      direccion: 'Calle Italia 123',
-      telefono: '555-1234',
-      activa: true,
-    ),
-    _DatosSucursal(
-      id: 2,
-      nombre: 'Sucursal Norte',
-      idTexto: 'SUC-002',
-      ubicacion: 'Tlalnepantla',
-      direccion: 'Avenida Siempre Viva 742',
-      telefono: '555-5678',
-      activa: true,
-    ),
-    _DatosSucursal(
-      id: 3,
-      nombre: 'Sucursal Sur',
-      idTexto: 'SUC-003',
-      ubicacion: 'Ciudad de México',
-      direccion: 'Calle del Sol 101',
-      telefono: '555-9012',
-      activa: true,
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _sucursales = _listarSucursales();
+  }
+
+  Future<List<DatosSucursal>> _listarSucursales() {
+    return SucursalService(token: widget.controlador.token ?? '').listar(
+      nombre: _busqueda.text,
+      estado: _estadoFiltro == 'Todas' ? null : _estadoFiltro.toLowerCase(),
+    );
+  }
+
+  void _recargar() {
+    final consulta = _listarSucursales();
+    setState(() {
+      _sucursales = consulta;
+    });
+  }
+
+  Future<void> _abrirPantalla(Widget pantalla) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => pantalla));
+    if (mounted) _recargar();
+  }
 
   @override
   void dispose() {
@@ -111,11 +129,9 @@ class _SucursalesAdminScreenState extends State<SucursalesAdminScreen> {
                     ),
                     const SizedBox(width: 10),
                     ElevatedButton.icon(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => RegistrarSucursalScreen(
-                            controlador: widget.controlador,
-                          ),
+                      onPressed: () => _abrirPantalla(
+                        RegistrarSucursalScreen(
+                          controlador: widget.controlador,
                         ),
                       ),
                       icon: const Icon(Icons.add, size: 16),
@@ -179,6 +195,7 @@ class _SucursalesAdminScreenState extends State<SucursalesAdminScreen> {
                           controller: _busqueda,
                           hint: 'Buscar por nombre',
                           label: 'Buscar por nombre',
+                          onBuscar: _recargar,
                         ),
                       ),
                       const SizedBox(width: 16),
@@ -189,7 +206,9 @@ class _SucursalesAdminScreenState extends State<SucursalesAdminScreen> {
                           opciones: _opcionesEstado,
                           valorActual: _estadoFiltro,
                           onCambiado: (v) {
-                            if (v != null) setState(() => _estadoFiltro = v);
+                            if (v == null) return;
+                            _estadoFiltro = v;
+                            _recargar();
                           },
                         ),
                       ),
@@ -200,234 +219,222 @@ class _SucursalesAdminScreenState extends State<SucursalesAdminScreen> {
             ),
             const SizedBox(height: 20),
 
-            // Tabla de sucursales.
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-              ),
-              child: Column(
-                children: [
-                  // Encabezados.
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            'Sucursal / ID',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: kTextoSecundario,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            'Ubicación',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: kTextoSecundario,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            'Dirección',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: kTextoSecundario,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            'Teléfono',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: kTextoSecundario,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 1,
-                          child: Text(
-                            'Estado',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: kTextoSecundario,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 1,
-                          child: Text(
-                            'Acciones',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: kTextoSecundario,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Divider(height: 1),
-
-                  // Filas.
-                  for (int i = 0; i < _sucursales.length; i++) ...[
-                    if (i > 0) const Divider(height: 1),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 14,
+            FutureBuilder<List<DatosSucursal>>(
+              future: _sucursales,
+              builder: (context, resultado) {
+                if (resultado.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (resultado.hasError) {
+                  final error = resultado.error;
+                  return Column(
+                    children: [
+                      Text(
+                        error is ApiException
+                            ? error.mensaje
+                            : 'No se pudieron cargar las sucursales.',
                       ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _sucursales[i].nombre,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    color: Color(0xFF111827),
-                                  ),
-                                ),
-                                Text(
-                                  _sucursales[i].idTexto,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: kTextoSecundario,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              _sucursales[i].ubicacion,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: kTextoSecundario,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              _sucursales[i].direccion,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: kTextoSecundario,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              _sucursales[i].telefono,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: kTextoSecundario,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 1,
-                            child: _sucursales[i].activa
-                                ? const BadgeVerde(texto: 'Activa')
-                                : const BadgeRojo(texto: 'Inactiva'),
-                          ),
-                          Expanded(
-                            flex: 1,
-                            child: OutlinedButton.icon(
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => DatosHorariosAdminScreen(
-                                    controlador: widget.controlador,
-                                    nombreSucursal: _sucursales[i].nombre,
-                                    sucursalId: _sucursales[i].id,
-                                  ),
-                                ),
-                              ),
-                              icon: const Icon(Icons.open_in_new, size: 13),
-                              label: const Text(
-                                'Editar',
-                                style: TextStyle(fontSize: 12),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: kBotonColor,
-                                side: const BorderSide(
-                                  color: Color(0xFFBFDBFE),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                      TextButton(
+                        onPressed: _recargar,
+                        child: const Text('Reintentar'),
                       ),
-                    ),
-                  ],
-
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(20, 12, 20, 16),
-                    child: Text(
-                      'Los datos, horarios y equipos se administran desde la '
-                      'ficha de cada sucursal.',
-                      style: TextStyle(fontSize: 12, color: kTextoSecundario),
-                    ),
-                  ),
-                ],
-              ),
+                    ],
+                  );
+                }
+                final lista = resultado.data ?? [];
+                if (lista.isEmpty) {
+                  return const Text(
+                    'No hay sucursales que coincidan con la búsqueda.',
+                  );
+                }
+                return _tablaSucursales(lista);
+              },
             ),
           ],
         ),
       ),
     );
   }
-}
 
-class _DatosSucursal {
-  const _DatosSucursal({
-    required this.id,
-    required this.nombre,
-    required this.idTexto,
-    required this.ubicacion,
-    required this.direccion,
-    required this.telefono,
-    required this.activa,
-  });
+  Widget _tablaSucursales(List<DatosSucursal> lista) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: Column(
+        children: [
+          // Encabezados.
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    'Sucursal / ID',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: kTextoSecundario,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    'Ubicación',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: kTextoSecundario,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    'Dirección',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: kTextoSecundario,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    'Estado',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: kTextoSecundario,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    'Acciones',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: kTextoSecundario,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
 
-  final int id;
-  final String nombre;
-  final String idTexto;
-  final String ubicacion;
-  final String direccion;
-  final String telefono;
-  final bool activa;
+          // Filas.
+          for (final (i, sucursal) in lista.indexed) ...[
+            if (i > 0) const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          sucursal.nombre,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF111827),
+                          ),
+                        ),
+                        Text(
+                          '#${sucursal.id}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: kTextoSecundario,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      sucursal.ubicacion,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: kTextoSecundario,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      sucursal.direccion,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: kTextoSecundario,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: sucursal.estado == 'activa'
+                          ? const BadgeVerde(texto: 'Activa')
+                          : const BadgeRojo(texto: 'Inactiva'),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _abrirPantalla(
+                        DatosHorariosAdminScreen(
+                          controlador: widget.controlador,
+                          nombreSucursal: sucursal.nombre,
+                          sucursalId: sucursal.id,
+                        ),
+                      ),
+                      icon: const Icon(Icons.open_in_new, size: 13),
+                      label: const Text(
+                        'Editar',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: kBotonColor,
+                        side: const BorderSide(color: Color(0xFFBFDBFE)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Text(
+              'Los datos, horarios y equipos se administran desde la '
+              'ficha de cada sucursal.',
+              style: TextStyle(fontSize: 12, color: kTextoSecundario),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _CampoTexto extends StatelessWidget {
@@ -435,11 +442,13 @@ class _CampoTexto extends StatelessWidget {
     required this.controller,
     required this.hint,
     required this.label,
+    required this.onBuscar,
   });
 
   final TextEditingController controller;
   final String hint;
   final String label;
+  final VoidCallback onBuscar;
 
   @override
   Widget build(BuildContext context) {
@@ -457,9 +466,15 @@ class _CampoTexto extends StatelessWidget {
         const SizedBox(height: 6),
         TextField(
           controller: controller,
+          onSubmitted: (_) => onBuscar(),
           style: const TextStyle(fontSize: 14),
           decoration: InputDecoration(
             hintText: hint,
+            suffixIcon: IconButton(
+              onPressed: onBuscar,
+              tooltip: 'Buscar sucursales',
+              icon: const Icon(Icons.search),
+            ),
             hintStyle: const TextStyle(color: Color(0xFFADB5BD), fontSize: 14),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 12,

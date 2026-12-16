@@ -159,6 +159,7 @@ class _OperadoresScreenState extends State<OperadoresScreen> {
                   controladorOperadores: _controladorOperadores,
                   controlador: widget.controlador,
                   nombreSucursal: _nombreSucursal,
+                  onVolverDeFicha: _recargar,
                 ),
               ],
             ),
@@ -291,11 +292,13 @@ class _TablaOperadores extends StatelessWidget {
     required this.controladorOperadores,
     required this.controlador,
     required this.nombreSucursal,
+    required this.onVolverDeFicha,
   });
 
   final ControladorOperadores controladorOperadores;
   final ControladorSesion controlador;
   final String nombreSucursal;
+  final VoidCallback onVolverDeFicha;
 
   Widget _badgeEstado(String estadoEtiqueta) {
     if (estadoEtiqueta == 'Bloqueado') {
@@ -411,14 +414,18 @@ class _TablaOperadores extends StatelessWidget {
                 operador: estado.operadores[i],
                 nombreSucursal: nombreSucursal,
                 estadoWidget: _badgeEstado(estado.operadores[i].estadoEtiqueta),
-                onVerFicha: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => FichaUsuarioScreen(
-                      controlador: controlador,
-                      operadorId: estado.operadores[i].id,
+                onVerFicha: () async {
+                  final id = estado.operadores[i].id;
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => FichaUsuarioScreen(
+                        controlador: controlador,
+                        operadorId: id,
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                  if (context.mounted) onVolverDeFicha();
+                },
               ),
             ],
             const Divider(height: 16),

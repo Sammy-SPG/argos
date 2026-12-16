@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:frontend/services/almacen_sesion.dart';
 import 'package:frontend/services/auth_service.dart';
+import 'package:frontend/services/gerente/operador_service.dart';
 
 // Estados del ciclo de vida de la sesión.
 enum EstadoSesion { verificando, sinSesion, conSesion }
@@ -26,6 +27,22 @@ class ControladorSesion extends ChangeNotifier {
 
   // Token Bearer para incluir en cada petición al API.
   String? get token => _token;
+
+  void aplicarDatosCuenta(OperadorDetalle cuenta) {
+    final actual = sesion;
+    if (actual == null || actual.usuarioId != cuenta.id) return;
+    sesion = Sesion(
+      sesionId: actual.sesionId,
+      usuarioId: actual.usuarioId,
+      numeroControl: cuenta.numeroControl,
+      nombre: cuenta.nombre,
+      apellido: cuenta.apellido,
+      rol: cuenta.rol,
+      sucursalId: cuenta.sucursalId,
+      vencimiento: actual.vencimiento,
+    );
+    notifyListeners();
+  }
 
   // Inicia sesión con número de control y contraseña.
   // Guarda el token de forma segura y actualiza el estado a conSesion.

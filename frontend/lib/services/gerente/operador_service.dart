@@ -196,6 +196,54 @@ class OperadorService {
     throw ApiException('Error del servidor (${respuesta.statusCode}).');
   }
 
+  Future<OperadorDetalle> actualizar(
+    int id, {
+    required String nombre,
+    required String apellido,
+    required String numeroControl,
+    String? rol,
+    int? sucursalId,
+  }) async {
+    final uri = Uri.parse('$kApiBaseUrl/usuarios/$id');
+    final cuerpo = jsonEncode({
+      'nombre': nombre.trim(),
+      'apellido': apellido.trim(),
+      'numeroControl': numeroControl.trim(),
+      'rol': ?rol,
+      'sucursalId': ?sucursalId,
+    });
+    late http.Response respuesta;
+    try {
+      respuesta = await http
+          .patch(uri, headers: _encabezados, body: cuerpo)
+          .timeout(_timeout);
+    } catch (_) {
+      throw const ApiException('No se puede conectar con el servidor.');
+    }
+
+    final crudo = utf8.decode(respuesta.bodyBytes, allowMalformed: true);
+    if (respuesta.statusCode == 200) {
+      return OperadorDetalle.fromJson(
+        jsonDecode(crudo) as Map<String, dynamic>,
+      );
+    }
+    try {
+      final cuerpo = jsonDecode(crudo);
+      if (cuerpo is Map<String, dynamic>) {
+        final mensaje = cuerpo['message'];
+        if (mensaje is String) throw ApiException(mensaje);
+        if (mensaje is List && mensaje.isNotEmpty) {
+          throw ApiException(mensaje.join('\n'));
+        }
+      }
+    } on FormatException {
+      // Algunas respuestas del servidor no incluyen JSON.
+    }
+    throw ApiException(
+      'No se pudo actualizar la cuenta (${respuesta.statusCode}).',
+    );
+  }
+
   // Registra un operador en la sucursal indicada, POST /usuarios/operadores.
   Future<OperadorResumen> crear({
     required String nombre,

@@ -17,11 +17,13 @@ class GerenteBaseStructure extends StatefulWidget {
     required this.itemActivo,
     required this.child,
     this.onNavegar,
+    this.volverAlSeleccionarSeccionActiva = false,
   });
 
   final ControladorSesion controlador;
   final int itemActivo;
   final void Function(int indice)? onNavegar;
+  final bool volverAlSeleccionarSeccionActiva;
   final Widget child;
 
   @override
@@ -65,7 +67,12 @@ class _GerenteBaseStructureState extends State<GerenteBaseStructure> {
   }
 
   void _navegarA(BuildContext context, int indice) {
-    if (indice == widget.itemActivo) return;
+    if (indice == widget.itemActivo) {
+      if (widget.volverAlSeleccionarSeccionActiva) {
+        volverAPantallaAnterior(context);
+      }
+      return;
+    }
 
     switch (indice) {
       case 0:

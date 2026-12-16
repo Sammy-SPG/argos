@@ -12,10 +12,12 @@ class EventosPorAtenderAdminScreen extends StatelessWidget {
     super.key,
     required this.controlador,
     this.nombreSucursal = 'Sucursal Centro',
+    this.sucursalId = 0,
   });
 
   final ControladorSesion controlador;
   final String nombreSucursal;
+  final int sucursalId;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +30,7 @@ class EventosPorAtenderAdminScreen extends StatelessWidget {
       tipo: AdminSidebarTipo.sucursal,
       itemActivoSucursal: 1,
       nombreSucursal: nombreSucursal,
+      sucursalId: sucursalId,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(32, 32, 32, 16),
         child: Column(

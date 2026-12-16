@@ -24,6 +24,7 @@ class AdminBaseStructure extends StatefulWidget {
     this.itemActivoSucursal,
     this.nombreSucursal = 'Sucursal Centro',
     this.sucursalId = 0,
+    this.volverAlSeleccionarSeccionActiva = false,
   });
 
   final ControladorSesion controlador;
@@ -35,6 +36,7 @@ class AdminBaseStructure extends StatefulWidget {
   // ID numérico de la sucursal que se está administrando.
   // Requerido para las pantallas de monitoreo (particiones, zonas, sensores).
   final int sucursalId;
+  final bool volverAlSeleccionarSeccionActiva;
 
   @override
   State<AdminBaseStructure> createState() => _AdminBaseStructureState();
@@ -48,7 +50,12 @@ class _AdminBaseStructureState extends State<AdminBaseStructure> {
   }
 
   void _navegarGlobal(BuildContext context, int indice) {
-    if (indice == widget.itemActivoGlobal) return;
+    if (indice == widget.itemActivoGlobal) {
+      if (widget.volverAlSeleccionarSeccionActiva) {
+        volverAPantallaAnterior(context);
+      }
+      return;
+    }
     switch (indice) {
       case 0:
         Navigator.of(context).pushAndRemoveUntil(
@@ -65,12 +72,8 @@ class _AdminBaseStructureState extends State<AdminBaseStructure> {
           ),
         );
       case 2:
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) =>
-                SucursalesAdminScreen(controlador: widget.controlador),
-          ),
-        );
+        Navigator.of(context)
+            .push(SucursalesAdminScreen.crearRuta(widget.controlador));
       case 3:
         Navigator.of(context).push(
           MaterialPageRoute(
@@ -104,15 +107,21 @@ class _AdminBaseStructureState extends State<AdminBaseStructure> {
             builder: (_) => EventosPorAtenderAdminScreen(
               controlador: widget.controlador,
               nombreSucursal: widget.nombreSucursal,
+              sucursalId: widget.sucursalId,
             ),
           ),
         );
       case 4:
+        if (widget.sucursalId <= 0) {
+          SucursalesAdminScreen.volverAlListado(context, widget.controlador);
+          return;
+        }
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => DatosHorariosAdminScreen(
               controlador: widget.controlador,
               nombreSucursal: widget.nombreSucursal,
+              sucursalId: widget.sucursalId,
             ),
           ),
         );

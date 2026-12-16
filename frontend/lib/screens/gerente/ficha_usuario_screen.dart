@@ -33,19 +33,13 @@ class _FichaUsuarioScreenState extends State<FichaUsuarioScreen> {
   final TextEditingController _contrasena = TextEditingController();
   final TextEditingController _motivo = TextEditingController();
 
-  String _rolSeleccionado = 'Operador';
-  String _sucursalSeleccionada = 'Sucursal asignada';
-
-  static const List<String> _opcionesRol = ['Operador', 'Gerente'];
-
   bool _cargando = false;
+  bool _guardando = false;
   String? _error;
   OperadorDetalle? _detalle;
 
   // Nombre real de la sucursal, cargado con GET /sucursales/:id.
   String _nombreSucursal = 'Sucursal asignada';
-
-  List<String> get _opcionesSucursal => [_nombreSucursal];
 
   bool get _tieneDatosSeleccionados =>
       !widget.modoRegistro &&
@@ -82,7 +76,6 @@ class _FichaUsuarioScreenState extends State<FichaUsuarioScreen> {
         _nombre.text = detalle.nombre;
         _apellido.text = detalle.apellido;
         _identificador.text = detalle.numeroControl;
-        _rolSeleccionado = detalle.rolEtiqueta;
         _cargando = false;
       });
       // El nombre de la sucursal usa el sucursalId que trae la ficha.
@@ -116,10 +109,47 @@ class _FichaUsuarioScreenState extends State<FichaUsuarioScreen> {
       if (!mounted) return;
       setState(() {
         _nombreSucursal = sucursal.nombre;
-        _sucursalSeleccionada = sucursal.nombre;
       });
     } catch (_) {
       // Sin nombre disponible se conserva la etiqueta genérica.
+    }
+  }
+
+  Future<void> _guardarCambios() async {
+    final detalle = _detalle;
+    if (detalle == null || _guardando) return;
+    setState(() => _guardando = true);
+    try {
+      final servicio = OperadorService(token: widget.controlador.token ?? '');
+      final actualizado = await servicio.actualizar(
+        detalle.id,
+        nombre: _nombre.text,
+        apellido: _apellido.text,
+        numeroControl: _identificador.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        _detalle = actualizado;
+        _nombre.text = actualizado.nombre;
+        _apellido.text = actualizado.apellido;
+        _identificador.text = actualizado.numeroControl;
+      });
+      await ArgosDialogo.mostrar(
+        context,
+        titulo: 'Cambios guardados',
+        mensaje: 'Los cambios se guardaron correctamente.',
+        tipo: TipoDialogoArgos.exito,
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      await ArgosDialogo.mostrar(
+        context,
+        titulo: 'No se pudo guardar',
+        mensaje: error.mensaje,
+        tipo: TipoDialogoArgos.error,
+      );
+    } finally {
+      if (mounted) setState(() => _guardando = false);
     }
   }
 
@@ -204,6 +234,7 @@ class _FichaUsuarioScreenState extends State<FichaUsuarioScreen> {
     return GerenteBaseStructure(
       controlador: widget.controlador,
       itemActivo: 1,
+      volverAlSeleccionarSeccionActiva: !widget.modoRegistro,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
         child: Column(
@@ -279,18 +310,12 @@ class _FichaUsuarioScreenState extends State<FichaUsuarioScreen> {
                 apellido: _apellido,
                 identificador: _identificador,
                 contrasena: _contrasena,
-                rolSeleccionado: _rolSeleccionado,
-                sucursalSeleccionada: _sucursalSeleccionada,
-                opcionesRol: _opcionesRol,
-                opcionesSucursal: _opcionesSucursal,
+                rol: _detalle?.rolEtiqueta ?? 'Operador',
+                sucursal: _nombreSucursal,
                 estadoCuenta: _detalle?.estadoEtiqueta ?? '—',
                 tieneDatosSeleccionados: _tieneDatosSeleccionados,
-                onRolCambiado: (v) {
-                  if (v != null) setState(() => _rolSeleccionado = v);
-                },
-                onSucursalCambiada: (v) {
-                  if (v != null) setState(() => _sucursalSeleccionada = v);
-                },
+                guardando: _guardando,
+                onGuardar: _detalle == null ? null : _guardarCambios,
                 onRegistrar: _registrarOperador,
                 onCambiarEstado: _cambiarEstadoCuenta,
               ),
@@ -389,14 +414,12 @@ class _TarjetaDatosUsuario extends StatefulWidget {
     required this.apellido,
     required this.identificador,
     required this.contrasena,
-    required this.rolSeleccionado,
-    required this.sucursalSeleccionada,
-    required this.opcionesRol,
-    required this.opcionesSucursal,
+    required this.rol,
+    required this.sucursal,
     required this.estadoCuenta,
     required this.tieneDatosSeleccionados,
-    required this.onRolCambiado,
-    required this.onSucursalCambiada,
+    required this.guardando,
+    required this.onGuardar,
     required this.onRegistrar,
     required this.onCambiarEstado,
   });
@@ -406,14 +429,12 @@ class _TarjetaDatosUsuario extends StatefulWidget {
   final TextEditingController apellido;
   final TextEditingController identificador;
   final TextEditingController contrasena;
-  final String rolSeleccionado;
-  final String sucursalSeleccionada;
-  final List<String> opcionesRol;
-  final List<String> opcionesSucursal;
+  final String rol;
+  final String sucursal;
   final String estadoCuenta;
   final bool tieneDatosSeleccionados;
-  final ValueChanged<String?> onRolCambiado;
-  final ValueChanged<String?> onSucursalCambiada;
+  final bool guardando;
+  final Future<void> Function()? onGuardar;
   final Future<void> Function() onRegistrar;
   final Future<void> Function({
     required String estado,
@@ -428,6 +449,13 @@ class _TarjetaDatosUsuario extends StatefulWidget {
 
 class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
   final _formKey = GlobalKey<FormState>();
+
+  static String? _validarDatoEditable(String? value) {
+    final texto = value?.trim() ?? '';
+    if (texto.isEmpty) return 'Este campo es obligatorio.';
+    if (texto.runes.length > 191) return 'El máximo es de 191 caracteres.';
+    return null;
+  }
 
   static String? _validarNombreApellido(String? value) {
     if (value == null || value.trim().isEmpty) {
@@ -488,13 +516,7 @@ class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
     );
     if (!mounted) return;
     if (confirmado) {
-      // TODO: conectar con PATCH /usuarios/:id cuando el API lo exponga.
-      await ArgosDialogo.mostrar(
-        context,
-        titulo: 'Cambios guardados',
-        mensaje: 'Los cambios se guardaron correctamente.',
-        tipo: TipoDialogoArgos.exito,
-      );
+      await widget.onGuardar?.call();
     } else {
       await ArgosDialogo.mostrar(
         context,
@@ -515,290 +537,302 @@ class _TarjetaDatosUsuarioState extends State<_TarjetaDatosUsuario> {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFFE5E7EB)),
       ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Datos del usuario',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF111827),
+      child: IgnorePointer(
+        ignoring: widget.guardando,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Datos del usuario',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF111827),
+                ),
               ),
-            ),
-            const SizedBox(height: 20),
+              const SizedBox(height: 20),
 
-            // Nombre y Apellido
-            Row(
-              children: [
-                Expanded(
-                  child: _CampoTexto(
-                    label: 'Nombre',
-                    requerido: true,
-                    controller: widget.nombre,
-                    hint: 'Nombre del operador',
-                    validator: _validarNombreApellido,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: _CampoTexto(
-                    label: 'Apellido',
-                    requerido: true,
-                    controller: widget.apellido,
-                    hint: 'Apellido del operador',
-                    validator: _validarNombreApellido,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            // Identificador y, en registro, la contraseña de la cuenta.
-            Row(
-              children: [
-                Expanded(
-                  child: _CampoTexto(
-                    label: 'Identificador',
-                    requerido: true,
-                    controller: widget.identificador,
-                    hint: 'Número de control',
-                    validator: _validarIdentificador,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                if (widget.modoRegistro)
+              // Nombre y Apellido
+              Row(
+                children: [
                   Expanded(
                     child: _CampoTexto(
-                      label: 'Contraseña',
+                      label: 'Nombre',
                       requerido: true,
-                      controller: widget.contrasena,
-                      hint: 'Mínimo 8 caracteres',
-                      ocultar: true,
-                      validator: _validarContrasena,
-                    ),
-                  )
-                else
-                  const Expanded(child: SizedBox()),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            // Rol y Sucursal.
-            Row(
-              children: [
-                Expanded(
-                  child: _CampoDropdown(
-                    label: 'Rol',
-                    requerido: true,
-                    opciones: widget.opcionesRol,
-                    valorActual: widget.rolSeleccionado,
-                    onCambiado: widget.onRolCambiado,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: _CampoDropdown(
-                    label: 'Sucursal',
-                    requerido: true,
-                    opciones: widget.opcionesSucursal,
-                    valorActual: widget.sucursalSeleccionada,
-                    onCambiado: widget.onSucursalCambiada,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            if (!widget.modoRegistro) ...[
-              _CampoTexto(
-                label: 'Estado de la cuenta',
-                requerido: true,
-                controller: TextEditingController(text: widget.estadoCuenta),
-                soloLectura: true,
-              ),
-              const SizedBox(height: 24),
-            ] else
-              const SizedBox(height: 24),
-
-            // Botones de acción.
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                // Guardar cambios / Registrar operador.
-                ElevatedButton(
-                  onPressed: widget.modoRegistro
-                      ? _confirmarYRegistrar
-                      : _confirmarGuardarCambios,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: kBotonColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6),
+                      controller: widget.nombre,
+                      hint: 'Nombre del operador',
+                      validator: widget.modoRegistro
+                          ? _validarNombreApellido
+                          : _validarDatoEditable,
                     ),
                   ),
-                  child: Text(
-                    widget.modoRegistro
-                        ? 'Registrar operador'
-                        : 'Guardar cambios',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _CampoTexto(
+                      label: 'Apellido',
+                      requerido: true,
+                      controller: widget.apellido,
+                      hint: 'Apellido del operador',
+                      validator: widget.modoRegistro
+                          ? _validarNombreApellido
+                          : _validarDatoEditable,
                     ),
                   ),
-                ),
-
-                // Desactivar / Restablecer / Desbloquear.
-                if (!widget.modoRegistro) ...[
-                  OutlinedButton(
-                    onPressed: widget.tieneDatosSeleccionados
-                        ? () async {
-                            final confirmado =
-                                await ArgosDialogo.mostrarConfirmacion(
-                                  context,
-                                  titulo:
-                                      '¿Está seguro de desactivar la cuenta?',
-                                  mensaje:
-                                      'La cuenta quedará inactiva y el usuario no '
-                                      'podrá iniciar sesión.',
-                                  tipo: TipoDialogoArgos.error,
-                                );
-                            if (!mounted) return;
-                            if (confirmado) {
-                              await widget.onCambiarEstado(
-                                estado: 'Inactivo',
-                                tituloExito: 'Cuenta desactivada con éxito',
-                                mensajeExito:
-                                    'La cuenta fue desactivada correctamente.',
-                              );
-                            }
-                          }
-                        : null,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFDC2626),
-                      side: const BorderSide(color: Color(0xFFFCA5A5)),
-                      backgroundColor: const Color(0xFFFFF1F2),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                    ),
-                    child: const Text(
-                      'Desactivar cuenta',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-
-                  OutlinedButton(
-                    onPressed: widget.tieneDatosSeleccionados
-                        ? () async {
-                            final confirmado =
-                                await ArgosDialogo.mostrarConfirmacion(
-                                  context,
-                                  titulo:
-                                      '¿Está seguro de reactivar la cuenta?',
-                                  mensaje:
-                                      'La cuenta volverá a estar activa y el '
-                                      'usuario podrá iniciar sesión.',
-                                );
-                            if (!mounted) return;
-                            if (confirmado) {
-                              await widget.onCambiarEstado(
-                                estado: 'Activo',
-                                tituloExito: 'Cuenta reactivada con éxito',
-                                mensajeExito:
-                                    'La cuenta fue reactivada correctamente.',
-                              );
-                            }
-                          }
-                        : null,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF374151),
-                      side: const BorderSide(color: Color(0xFFD1D5DB)),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                    ),
-                    child: const Text(
-                      'Restablecer cuenta',
-                      style: TextStyle(fontSize: 13),
-                    ),
-                  ),
-
-                  OutlinedButton(
-                    onPressed:
-                        widget.tieneDatosSeleccionados &&
-                            widget.estadoCuenta == 'Bloqueado'
-                        ? () async {
-                            final confirmado =
-                                await ArgosDialogo.mostrarConfirmacion(
-                                  context,
-                                  titulo: '¿Desbloquear la cuenta?',
-                                  mensaje:
-                                      'Registre el motivo en la tarjeta de '
-                                      'desbloqueo manual y confirme allí.',
-                                );
-                            if (!mounted) return;
-                            if (confirmado) {
-                              await ArgosDialogo.mostrar(
-                                this.context,
-                                titulo: 'Use el desbloqueo manual',
-                                mensaje:
-                                    'El motivo es obligatorio: complételo en '
-                                    'la tarjeta inferior y confirme.',
-                                tipo: TipoDialogoArgos.info,
-                              );
-                            }
-                          }
-                        : null,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: kBotonColor,
-                      side: const BorderSide(color: Color(0xFFBFDBFE)),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                    ),
-                    child: const Text(
-                      'Desbloquear acceso',
-                      style: TextStyle(fontSize: 13),
-                    ),
-                  ),
-
-                  if (!widget.tieneDatosSeleccionados)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 6),
-                      child: Text(
-                        'Completa los datos del usuario para habilitar estas '
-                        'opciones.',
-                        style: TextStyle(fontSize: 12, color: kTextoSecundario),
-                      ),
-                    ),
                 ],
-              ],
-            ),
-          ],
+              ),
+              const SizedBox(height: 14),
+
+              // Identificador y, en registro, la contraseña de la cuenta.
+              Row(
+                children: [
+                  Expanded(
+                    child: _CampoTexto(
+                      label: 'Identificador',
+                      requerido: true,
+                      controller: widget.identificador,
+                      hint: 'Número de control',
+                      validator: widget.modoRegistro
+                          ? _validarIdentificador
+                          : _validarDatoEditable,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  if (widget.modoRegistro)
+                    Expanded(
+                      child: _CampoTexto(
+                        label: 'Contraseña',
+                        requerido: true,
+                        controller: widget.contrasena,
+                        hint: 'Mínimo 8 caracteres',
+                        ocultar: true,
+                        validator: _validarContrasena,
+                      ),
+                    )
+                  else
+                    const Expanded(child: SizedBox()),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              // Rol y Sucursal.
+              Row(
+                children: [
+                  Expanded(
+                    child: _CampoDropdown(
+                      label: 'Rol',
+                      requerido: true,
+                      valorActual: widget.rol,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _CampoDropdown(
+                      label: 'Sucursal',
+                      requerido: true,
+                      key: ValueKey(widget.sucursal),
+                      valorActual: widget.sucursal,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              if (!widget.modoRegistro) ...[
+                _CampoTexto(
+                  label: 'Estado de la cuenta',
+                  requerido: true,
+                  controller: TextEditingController(text: widget.estadoCuenta),
+                  soloLectura: true,
+                ),
+                const SizedBox(height: 24),
+              ] else
+                const SizedBox(height: 24),
+
+              // Botones de acción.
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  // Guardar cambios / Registrar operador.
+                  ElevatedButton(
+                    onPressed: widget.modoRegistro
+                        ? _confirmarYRegistrar
+                        : widget.guardando || widget.onGuardar == null
+                        ? null
+                        : _confirmarGuardarCambios,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: kBotonColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      elevation: 1,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    child: Text(
+                      widget.modoRegistro
+                          ? 'Registrar operador'
+                          : widget.guardando
+                          ? 'Guardando…'
+                          : 'Guardar cambios',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+
+                  // Desactivar / Restablecer / Desbloquear.
+                  if (!widget.modoRegistro) ...[
+                    OutlinedButton(
+                      onPressed: widget.tieneDatosSeleccionados
+                          ? () async {
+                              final confirmado =
+                                  await ArgosDialogo.mostrarConfirmacion(
+                                    context,
+                                    titulo:
+                                        '¿Está seguro de desactivar la cuenta?',
+                                    mensaje:
+                                        'La cuenta quedará inactiva y el usuario no '
+                                        'podrá iniciar sesión.',
+                                    tipo: TipoDialogoArgos.error,
+                                  );
+                              if (!mounted) return;
+                              if (confirmado) {
+                                await widget.onCambiarEstado(
+                                  estado: 'Inactivo',
+                                  tituloExito: 'Cuenta desactivada con éxito',
+                                  mensajeExito: 'La cuenta fue desactivada correctamente.',
+                                );
+                              }
+                            }
+                          : null,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFDC2626),
+                        side: const BorderSide(color: Color(0xFFFCA5A5)),
+                        backgroundColor: const Color(0xFFFFF1F2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      child: const Text(
+                        'Desactivar cuenta',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+
+                    OutlinedButton(
+                      onPressed: widget.tieneDatosSeleccionados
+                          ? () async {
+                              final confirmado =
+                                  await ArgosDialogo.mostrarConfirmacion(
+                                    context,
+                                    titulo:
+                                        '¿Está seguro de reactivar la cuenta?',
+                                    mensaje:
+                                        'La cuenta volverá a estar activa y el '
+                                        'usuario podrá iniciar sesión.',
+                                  );
+                              if (!mounted) return;
+                              if (confirmado) {
+                                await widget.onCambiarEstado(
+                                  estado: 'Activo',
+                                  tituloExito: 'Cuenta reactivada con éxito',
+                                  mensajeExito:
+                                      'La cuenta fue reactivada correctamente.',
+                                );
+                              }
+                            }
+                          : null,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF374151),
+                        side: const BorderSide(color: Color(0xFFD1D5DB)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      child: const Text(
+                        'Restablecer cuenta',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                    ),
+
+                    OutlinedButton(
+                      onPressed:
+                          widget.tieneDatosSeleccionados &&
+                              widget.estadoCuenta == 'Bloqueado'
+                          ? () async {
+                              final confirmado =
+                                  await ArgosDialogo.mostrarConfirmacion(
+                                    context,
+                                    titulo: '¿Desbloquear la cuenta?',
+                                    mensaje:
+                                        'Registre el motivo en la tarjeta de '
+                                        'desbloqueo manual y confirme allí.',
+                                  );
+                              if (!mounted) return;
+                              if (confirmado) {
+                                await ArgosDialogo.mostrar(
+                                  this.context,
+                                  titulo: 'Use el desbloqueo manual',
+                                  mensaje:
+                                      'El motivo es obligatorio: complételo en '
+                                      'la tarjeta inferior y confirme.',
+                                  tipo: TipoDialogoArgos.info,
+                                );
+                              }
+                            }
+                          : null,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: kBotonColor,
+                        side: const BorderSide(color: Color(0xFFBFDBFE)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      child: const Text(
+                        'Desbloquear acceso',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                    ),
+
+                    if (!widget.tieneDatosSeleccionados)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Completa los datos del usuario para habilitar estas '
+                          'opciones.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: kTextoSecundario,
+                          ),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1052,17 +1086,14 @@ class _CampoTexto extends StatelessWidget {
 
 class _CampoDropdown extends StatelessWidget {
   const _CampoDropdown({
+    super.key,
     required this.label,
-    required this.opciones,
     required this.valorActual,
-    required this.onCambiado,
     this.requerido = false,
   });
 
   final String label;
-  final List<String> opciones;
   final String valorActual;
-  final ValueChanged<String?> onCambiado;
   final bool requerido;
 
   @override
@@ -1107,15 +1138,13 @@ class _CampoDropdown extends StatelessWidget {
             filled: true,
             fillColor: Colors.white,
           ),
-          items: opciones
-              .map(
-                (op) => DropdownMenuItem(
-                  value: op,
-                  child: Text(op, style: const TextStyle(fontSize: 14)),
-                ),
-              )
-              .toList(),
-          onChanged: onCambiado,
+          items: [
+            DropdownMenuItem(
+              value: valorActual,
+              child: Text(valorActual, style: const TextStyle(fontSize: 14)),
+            ),
+          ],
+          onChanged: null,
         ),
       ],
     );

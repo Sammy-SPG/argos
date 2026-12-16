@@ -169,6 +169,13 @@ class ArgosFooter extends StatelessWidget {
   }
 }
 
+void volverAPantallaAnterior(BuildContext context) {
+  final pantalla = ModalRoute.of(context);
+  if (pantalla == null) return;
+  // En móvil el primer pop puede cerrar el menú lateral de la misma ruta.
+  Navigator.of(context).popUntil((ruta) => ruta != pantalla || ruta.isFirst);
+}
+
 // ─── Scaffold responsivo compartido ─────────────────────────────────────────
 // En escritorio (>= 700px): navbar + subnavbar + [sidebar|contenido] + footer.
 // En móvil  (< 700px):      navbar con hamburguesa + subnavbar + contenido

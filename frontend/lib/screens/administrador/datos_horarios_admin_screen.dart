@@ -2,18 +2,21 @@ import 'package:frontend/screens/administrador/admin_base_structure.dart';
 import 'package:frontend/screens/administrador/contactos_admin_screen.dart';
 import 'package:frontend/screens/administrador/historial_eventos_admin_screen.dart';
 import 'package:frontend/screens/administrador/particiones_admin_screen.dart';
+import 'package:frontend/screens/administrador/sucursales_admin_screen.dart';
+import 'package:frontend/services/geografia_service.dart';
+import 'package:frontend/services/gerente/sucursal_service.dart';
 import 'package:frontend/state/controlador_sesion.dart';
 import 'package:frontend/widgets/argos_layout.dart';
+import 'package:frontend/widgets/datos_sucursal.dart';
+import 'package:frontend/widgets/horario_semanal.dart';
 import 'package:material_ui/material_ui.dart';
 
-// Datos y horarios de una sucursal vista desde el administrador.
-// Misma estructura que la del gerente, pero con sidebar de administrador/sucursal.
 class DatosHorariosAdminScreen extends StatefulWidget {
   const DatosHorariosAdminScreen({
     super.key,
     required this.controlador,
-    this.nombreSucursal = 'Sucursal Centro',
-    this.sucursalId = 0,
+    required this.nombreSucursal,
+    required this.sucursalId,
   });
 
   final ControladorSesion controlador;
@@ -25,101 +28,209 @@ class DatosHorariosAdminScreen extends StatefulWidget {
       _DatosHorariosAdminScreenState();
 }
 
+typedef _Ubicacion = ({int municipioId, String nombre});
+
 class _DatosHorariosAdminScreenState extends State<DatosHorariosAdminScreen> {
-  final TextEditingController _nombre = TextEditingController(text: 'Centro');
-  final TextEditingController _direccion = TextEditingController(
-    text: 'Calle de ejemplo, #100',
-  );
-  final TextEditingController _ciudad = TextEditingController(
-    text: 'Ciudad de México',
-  );
   final _formKey = GlobalKey<FormState>();
+  final _nombre = TextEditingController();
+  final _calle = TextEditingController();
+  final _numero = TextEditingController();
+  final _colonia = TextEditingController();
+  final _cp = TextEditingController();
+
+  late final _servicio = SucursalService(token: widget.controlador.token ?? '');
+  DatosSucursal? _sucursal;
+  _Ubicacion? _ubicacionEditada;
+  List<DiaHorario> _horario = [];
   String _zonaHoraria = 'America/Mexico_City';
-  bool _editandoHorario = false;
+  String? _error;
+  bool _guardando = false;
 
-  final List<TextEditingController> _apertura = [
-    TextEditingController(text: '9:00 h'),
-    TextEditingController(text: '9:00 h'),
-    TextEditingController(text: '—'),
-  ];
-  final List<TextEditingController> _cierre = [
-    TextEditingController(text: '18:00 h'),
-    TextEditingController(text: '14:00 h'),
-    TextEditingController(text: '—'),
-  ];
-
-  static const List<String> _dias = ['Lunes a viernes', 'Sábado', 'Domingo'];
-  static const List<String> _tipos = ['Laborable', 'Laborable', 'No laborable'];
+  @override
+  void initState() {
+    super.initState();
+    _cargarSucursal();
+  }
 
   @override
   void dispose() {
     _nombre.dispose();
-    _direccion.dispose();
-    _ciudad.dispose();
-    for (final c in _apertura) {
-      c.dispose();
-    }
-    for (final c in _cierre) {
-      c.dispose();
-    }
+    _calle.dispose();
+    _numero.dispose();
+    _colonia.dispose();
+    _cp.dispose();
     super.dispose();
   }
 
-  Future<void> _guardarDatos() async {
-    if (!_formKey.currentState!.validate()) return;
-    final confirmado = await ArgosDialogo.mostrarConfirmacion(
-      context,
-      titulo: '¿Desea guardar los cambios?',
-      mensaje: 'Los cambios se aplicarán a los datos de la sucursal.',
+  Future<void> _cargarSucursal() async {
+    setState(() => _error = null);
+    try {
+      final sucursal = await _servicio.obtener(widget.sucursalId);
+      if (!mounted) return;
+      setState(() {
+        _aplicarDatos(sucursal);
+        _horario = sucursal.horario;
+      });
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.mensaje);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'No se pudieron cargar los datos de la sucursal.',
+        );
+      }
+    }
+  }
+
+  void _aplicarDatos(DatosSucursal sucursal) {
+    _sucursal = sucursal;
+    _nombre.text = sucursal.nombre;
+    _calle.text = sucursal.calle;
+    _numero.text = sucursal.numero;
+    _colonia.text = sucursal.colonia;
+    _cp.text = sucursal.cp;
+    _zonaHoraria = sucursal.zonaHoraria;
+    _ubicacionEditada = null;
+  }
+
+  Future<void> _elegirMunicipio() async {
+    final ubicacion = await showDialog<_Ubicacion>(
+      context: context,
+      builder: (_) => _SelectorMunicipio(
+        servicio: GeografiaService(token: widget.controlador.token ?? ''),
+      ),
     );
-    if (!mounted || !confirmado) return;
-    await ArgosDialogo.mostrar(
-      context,
-      titulo: 'Cambios guardados',
-      mensaje: 'Los datos de la sucursal se actualizaron correctamente.',
-      tipo: TipoDialogoArgos.exito,
+    if (mounted && ubicacion != null) {
+      setState(() => _ubicacionEditada = ubicacion);
+    }
+  }
+
+  String? _cambio(TextEditingController campo, String original) {
+    final nuevo = campo.text.trim();
+    return nuevo == original ? null : nuevo;
+  }
+
+  Future<void> _guardarDatos(DatosSucursal sucursal) async {
+    if (!_formKey.currentState!.validate()) return;
+    final municipioId = _ubicacionEditada?.municipioId;
+    await _aplicarCambio(
+      titulo: '¿Guardar los cambios de la sucursal?',
+      confirmacion: 'Se actualizarán los datos de ${sucursal.nombre}.',
+      aplicar: () async {
+        final actualizada = await _servicio.actualizarDatos(
+          sucursal.id,
+          nombre: _cambio(_nombre, sucursal.nombre),
+          calle: _cambio(_calle, sucursal.calle),
+          numero: _cambio(_numero, sucursal.numero),
+          colonia: _cambio(_colonia, sucursal.colonia),
+          cp: _cambio(_cp, sucursal.cp),
+          municipioId: municipioId == sucursal.municipioId ? null : municipioId,
+        );
+        if (mounted) setState(() => _aplicarDatos(actualizada));
+        return 'Los datos de la sucursal se actualizaron.';
+      },
     );
   }
 
   Future<void> _guardarHorario() async {
-    setState(() => _editandoHorario = false);
-    await ArgosDialogo.mostrar(
-      context,
-      titulo: 'Horario guardado',
-      mensaje: 'El horario semanal fue actualizado.',
-      tipo: TipoDialogoArgos.exito,
+    await _aplicarCambio(
+      titulo: '¿Guardar el horario?',
+      confirmacion: 'Se actualizará el horario semanal de la sucursal.',
+      aplicar: () async {
+        final horario = await _servicio.actualizarHorario(
+          widget.sucursalId,
+          _horario,
+        );
+        if (mounted) setState(() => _horario = horario);
+        return 'El horario semanal se actualizó.';
+      },
     );
   }
 
-  Future<void> _confirmarDesactivar() async {
+  Future<void> _cambiarEstado(DatosSucursal sucursal) async {
+    final activar = sucursal.estado != 'activa';
+    await _aplicarCambio(
+      titulo: activar ? '¿Activar la sucursal?' : '¿Desactivar la sucursal?',
+      confirmacion: activar
+          ? 'La sucursal quedará activa.'
+          : 'La sucursal quedará inactiva.',
+      aplicar: () async {
+        final resultado = await _servicio.actualizarEstado(
+          sucursal.id,
+          activa: activar,
+        );
+        if (mounted) setState(() => _sucursal = resultado.sucursal);
+        final mensaje = activar
+            ? 'La sucursal quedó activa.'
+            : 'La sucursal quedó inactiva.';
+        return [mensaje, ?resultado.advertencia].join('\n');
+      },
+    );
+  }
+
+  Future<void> _aplicarCambio({
+    required String titulo,
+    required String confirmacion,
+    required Future<String> Function() aplicar,
+  }) async {
+    if (_guardando) return;
     final confirmado = await ArgosDialogo.mostrarConfirmacion(
       context,
-      titulo: '¿Está seguro de desactivar la sucursal?',
-      mensaje: 'La sucursal quedará inactiva.',
-      tipo: TipoDialogoArgos.error,
+      titulo: titulo,
+      mensaje: confirmacion,
     );
-    if (!mounted || !confirmado) return;
+    if (!mounted || !confirmado || _guardando) return;
+    setState(() => _guardando = true);
+
+    String mensaje;
+    var guardado = false;
+    try {
+      mensaje = await aplicar();
+      guardado = true;
+    } on ApiException catch (error) {
+      mensaje = error.mensaje;
+    } catch (_) {
+      mensaje = 'No se pudo confirmar el resultado. Vuelve a abrir la ficha para consultar los datos actuales.';
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
+    if (!mounted) return;
     await ArgosDialogo.mostrar(
       context,
-      titulo: 'Sucursal desactivada',
-      mensaje: 'La sucursal fue desactivada correctamente.',
-      tipo: TipoDialogoArgos.exito,
+      titulo: guardado ? 'Cambios guardados' : 'No se pudo guardar',
+      mensaje: mensaje,
+      tipo: guardado ? TipoDialogoArgos.exito : TipoDialogoArgos.error,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final sucursal = _sucursal;
+    final nombreSucursal = sucursal?.nombre ?? widget.nombreSucursal;
+    final error = _error;
+
     return AdminBaseStructure(
       controlador: widget.controlador,
       tipo: AdminSidebarTipo.sucursal,
       itemActivoSucursal: 4,
-      nombreSucursal: widget.nombreSucursal,
+      nombreSucursal: nombreSucursal,
       sucursalId: widget.sucursalId,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            TextButton.icon(
+              onPressed: _guardando
+                  ? null
+                  : () => SucursalesAdminScreen.volverAlListado(
+                      context,
+                      widget.controlador,
+                    ),
+              icon: const Icon(Icons.arrow_back, size: 18),
+              label: const Text('Volver a sucursales'),
+            ),
+            const SizedBox(height: 12),
             const Text(
               'Datos y horarios',
               style: TextStyle(
@@ -130,624 +241,261 @@ class _DatosHorariosAdminScreenState extends State<DatosHorariosAdminScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              '${widget.nombreSucursal} · Datos locales y horario de operación',
+              '$nombreSucursal · Datos locales y horario de operación',
               style: const TextStyle(fontSize: 13, color: kTextoSecundario),
             ),
             const SizedBox(height: 14),
-            const BadgeVerde(texto: 'Sucursal activa'),
-            const SizedBox(height: 20),
-
-            // Tarjeta de datos.
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
+            if (error != null) ...[
+              Text(error),
+              TextButton(
+                onPressed: _cargarSucursal,
+                child: const Text('Reintentar'),
               ),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.nombreSucursal,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF111827),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _Campo(
-                            label: 'Nombre',
-                            requerido: true,
-                            controller: _nombre,
-                            hint: 'Nombre de la sucursal',
-                            validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'Obligatorio'
-                                : null,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: _Campo(
-                            label: 'Dirección',
-                            requerido: true,
-                            controller: _direccion,
-                            hint: 'Calle, número, colonia',
-                            validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'Obligatorio'
-                                : null,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _Campo(
-                            label: 'Ciudad / Estado',
-                            requerido: true,
-                            controller: _ciudad,
-                            hint: 'Ciudad de México',
-                            validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'Obligatorio'
-                                : null,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: _CampoDropdownLocal(
-                            label: 'Zona horaria',
-                            requerido: true,
-                            opciones: const ['America/Mexico_City'],
-                            valorActual: _zonaHoraria,
-                            onCambiado: (v) {
-                              if (v != null) {
-                                setState(() => _zonaHoraria = v);
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+            ] else if (sucursal == null)
+              const Center(child: CircularProgressIndicator())
+            else ...[
+              if (sucursal.estado == 'activa')
+                const BadgeVerde(texto: 'Sucursal activa')
+              else
+                const BadgeRojo(texto: 'Sucursal inactiva'),
+              const SizedBox(height: 20),
+              IgnorePointer(
+                ignoring: _guardando,
+                child: TarjetaDatosSucursal(
+                  formKey: _formKey,
+                  nombre: _nombre,
+                  calle: _calle,
+                  numero: _numero,
+                  colonia: _colonia,
+                  cp: _cp,
+                  zonaHoraria: _zonaHoraria,
+                  onZonaHorariaCambiada: (valor) {
+                    if (valor != null) setState(() => _zonaHoraria = valor);
+                  },
                 ),
               ),
-            ),
-            const SizedBox(height: 20),
-
-            // Tarjeta de horario semanal.
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
+              const SizedBox(height: 20),
+              IgnorePointer(
+                ignoring: _guardando,
+                child: TarjetaHorarioSemanal(
+                  horario: _horario,
+                  onGuardado: _guardarHorario,
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Horario semanal',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF111827),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: Text('Días', style: _encabezado),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text('Apertura', style: _encabezado),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text('Cierre', style: _encabezado),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text('Tipo de día', style: _encabezado),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 16),
-                  for (int i = 0; i < _dias.length; i++) ...[
-                    if (i > 0) const Divider(height: 12),
-                    _editandoHorario
-                        ? _FilaHorarioEditable(
-                            dias: _dias[i],
-                            apertura: _apertura[i],
-                            cierre: _cierre[i],
-                            tipo: _tipos[i],
-                          )
-                        : _FilaHorario(
-                            dias: _dias[i],
-                            apertura: _apertura[i].text,
-                            cierre: _cierre[i].text,
-                            tipo: _tipos[i],
-                          ),
-                  ],
-                  const SizedBox(height: 16),
-                  if (_editandoHorario)
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        ElevatedButton(
-                          onPressed: _guardarHorario,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: kBotonColor,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 10,
-                            ),
-                            elevation: 1,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                          ),
-                          child: const Text(
-                            'Guardar horario',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        OutlinedButton(
-                          onPressed: () =>
-                              setState(() => _editandoHorario = false),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF374151),
-                            side: const BorderSide(color: Color(0xFFD1D5DB)),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 10,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                          ),
-                          child: const Text(
-                            'Cancelar',
-                            style: TextStyle(fontSize: 13),
-                          ),
-                        ),
-                      ],
-                    )
-                  else
-                    OutlinedButton(
-                      onPressed: () => setState(() => _editandoHorario = true),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF374151),
-                        side: const BorderSide(color: Color(0xFFD1D5DB)),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 10,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                      child: const Text(
-                        'Editar horario',
-                        style: TextStyle(fontSize: 13),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Botones de acción.
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              children: [
-                ElevatedButton(
-                  onPressed: _guardarDatos,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: kBotonColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                  child: const Text(
-                    'Guardar cambios',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                OutlinedButton(
-                  onPressed: _confirmarDesactivar,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFDC2626),
-                    side: const BorderSide(color: Color(0xFFFCA5A5)),
-                    backgroundColor: const Color(0xFFFFF1F2),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                  child: const Text(
-                    'Desactivar sucursal',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                  ),
-                ),
-                OutlinedButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ContactosAdminScreen(
-                        controlador: widget.controlador,
-                        nombreSucursal: widget.nombreSucursal,
-                        sucursalId: widget.sucursalId,
-                      ),
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF374151),
-                    side: const BorderSide(color: Color(0xFFD1D5DB)),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                  child: const Text(
-                    'Contactos',
-                    style: TextStyle(fontSize: 13),
-                  ),
-                ),
-                OutlinedButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ParticionesAdminScreen(
-                        controlador: widget.controlador,
-                        nombreSucursal: widget.nombreSucursal,
-                        sucursalId: widget.sucursalId,
-                      ),
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF374151),
-                    side: const BorderSide(color: Color(0xFFD1D5DB)),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                  child: const Text(
-                    'Zonas y equipos',
-                    style: TextStyle(fontSize: 13),
-                  ),
-                ),
-                OutlinedButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => HistorialEventosAdminScreen(
-                        controlador: widget.controlador,
-                      ),
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF374151),
-                    side: const BorderSide(color: Color(0xFFD1D5DB)),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                  child: const Text(
-                    'Ver historial',
-                    style: TextStyle(fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
+              const SizedBox(height: 20),
+              _tarjetaUbicacion(sucursal),
+              const SizedBox(height: 24),
+              _acciones(sucursal),
+            ],
           ],
         ),
       ),
     );
   }
 
-  static const TextStyle _encabezado = TextStyle(
-    fontSize: 12,
-    fontWeight: FontWeight.w700,
-    color: kTextoSecundario,
+  Widget _tarjetaUbicacion(DatosSucursal sucursal) {
+    return _Tarjeta(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Municipio y estado', style: _tituloTarjeta),
+          const SizedBox(height: 8),
+          Text(_ubicacionEditada?.nombre ?? sucursal.ubicacion),
+          TextButton(
+            onPressed: _guardando ? null : _elegirMunicipio,
+            child: const Text('Cambiar municipio'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _acciones(DatosSucursal sucursal) {
+    final controlador = widget.controlador;
+    return Wrap(
+      spacing: 12,
+      runSpacing: 10,
+      children: [
+        BotonGuardarDatosSucursal(
+          onPressed: _guardando ? null : () => _guardarDatos(sucursal),
+        ),
+        OutlinedButton(
+          onPressed: _guardando ? null : () => _cambiarEstado(sucursal),
+          child: Text(
+            sucursal.estado == 'activa'
+                ? 'Desactivar sucursal'
+                : 'Activar sucursal',
+          ),
+        ),
+        OutlinedButton(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ContactosAdminScreen(
+                controlador: controlador,
+                nombreSucursal: sucursal.nombre,
+                sucursalId: sucursal.id,
+              ),
+            ),
+          ),
+          child: const Text('Contactos'),
+        ),
+        OutlinedButton(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ParticionesAdminScreen(
+                controlador: controlador,
+                nombreSucursal: sucursal.nombre,
+                sucursalId: sucursal.id,
+              ),
+            ),
+          ),
+          child: const Text('Zonas y equipos'),
+        ),
+        OutlinedButton(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) =>
+                  HistorialEventosAdminScreen(controlador: controlador),
+            ),
+          ),
+          child: const Text('Ver historial'),
+        ),
+      ],
+    );
+  }
+}
+
+const _tituloTarjeta = TextStyle(fontSize: 16, fontWeight: FontWeight.bold);
+
+class _Tarjeta extends StatelessWidget {
+  const _Tarjeta({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(24),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: const Color(0xFFE5E7EB)),
+    ),
+    child: child,
   );
 }
 
-class _FilaHorario extends StatelessWidget {
-  const _FilaHorario({
-    required this.dias,
-    required this.apertura,
-    required this.cierre,
-    required this.tipo,
-  });
+class _SelectorMunicipio extends StatefulWidget {
+  const _SelectorMunicipio({required this.servicio});
+  final GeografiaService servicio;
 
-  final String dias;
-  final String apertura;
-  final String cierre;
-  final String tipo;
+  @override
+  State<_SelectorMunicipio> createState() => _SelectorMunicipioState();
+}
+
+class _SelectorMunicipioState extends State<_SelectorMunicipio> {
+  late Future<List<EstadoGeo>> _estados = widget.servicio.listarEstados();
+  Future<List<MunicipioGeo>>? _municipios;
+  EstadoGeo? _estado;
+  MunicipioGeo? _municipio;
+
+  void _elegirEstado(EstadoGeo? estado) {
+    if (estado == null) return;
+    setState(() {
+      _estado = estado;
+      _municipio = null;
+      _municipios = widget.servicio.listarMunicipios(estado.id);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          flex: 3,
-          child: Text(
-            dias,
-            style: const TextStyle(fontSize: 13, color: Color(0xFF111827)),
+    final estado = _estado;
+    final municipio = _municipio;
+    return AlertDialog(
+      title: const Text('Cambiar municipio'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _catalogo<EstadoGeo>(
+            futuro: _estados,
+            etiqueta: 'Estado',
+            seleccion: estado,
+            nombre: (estado) => estado.nombre,
+            alCambiar: _elegirEstado,
+            reintentar: () => setState(() {
+              _estados = widget.servicio.listarEstados();
+            }),
           ),
+          if (estado != null) ...[
+            const SizedBox(height: 16),
+            _catalogo<MunicipioGeo>(
+              key: ValueKey(estado.id),
+              futuro: _municipios!,
+              etiqueta: 'Municipio',
+              seleccion: municipio,
+              nombre: (municipio) => municipio.nombre,
+              alCambiar: (municipio) => setState(() => _municipio = municipio),
+              reintentar: () => _elegirEstado(estado),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
         ),
-        Expanded(
-          flex: 2,
-          child: Text(
-            apertura,
-            style: const TextStyle(fontSize: 13, color: kTextoSecundario),
-          ),
-        ),
-        Expanded(
-          flex: 2,
-          child: Text(
-            cierre,
-            style: const TextStyle(fontSize: 13, color: kTextoSecundario),
-          ),
-        ),
-        Expanded(
-          flex: 2,
-          child: Text(
-            tipo,
-            style: const TextStyle(fontSize: 13, color: kTextoSecundario),
-          ),
+        TextButton(
+          onPressed: estado == null || municipio == null
+              ? null
+              : () {
+                  Navigator.pop<_Ubicacion>(context, (
+                    municipioId: municipio.id,
+                    nombre: '${municipio.nombre}, ${estado.nombre}',
+                  ));
+                },
+          child: const Text('Seleccionar'),
         ),
       ],
     );
   }
-}
 
-class _FilaHorarioEditable extends StatelessWidget {
-  const _FilaHorarioEditable({
-    required this.dias,
-    required this.apertura,
-    required this.cierre,
-    required this.tipo,
-  });
-
-  final String dias;
-  final TextEditingController apertura;
-  final TextEditingController cierre;
-  final String tipo;
-
-  static InputDecoration _deco(String hint) => InputDecoration(
-    hintText: hint,
-    hintStyle: const TextStyle(color: Color(0xFFADB5BD), fontSize: 13),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    isDense: true,
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(6),
-      borderSide: const BorderSide(color: Color(0xFFCED4DA)),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(6),
-      borderSide: const BorderSide(color: kBotonColor, width: 1.5),
-    ),
-    filled: true,
-    fillColor: Colors.white,
+  Widget _catalogo<T>({
+    Key? key,
+    required Future<List<T>> futuro,
+    required String etiqueta,
+    required T? seleccion,
+    required String Function(T) nombre,
+    required ValueChanged<T?> alCambiar,
+    required VoidCallback reintentar,
+  }) => FutureBuilder<List<T>>(
+    key: key,
+    future: futuro,
+    builder: (context, resultado) {
+      if (resultado.connectionState != ConnectionState.done) {
+        return const LinearProgressIndicator();
+      }
+      final opciones = resultado.data ?? [];
+      if (opciones.isEmpty) {
+        return TextButton(
+          onPressed: reintentar,
+          child: const Text('No se cargó el catálogo. Reintentar'),
+        );
+      }
+      return DropdownButtonFormField<T>(
+        initialValue: seleccion,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: etiqueta),
+        items: [
+          for (final opcion in opciones)
+            DropdownMenuItem<T>(
+              value: opcion,
+              child: Text(nombre(opcion), overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: alCambiar,
+      );
+    },
   );
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          flex: 3,
-          child: Text(
-            dias,
-            style: const TextStyle(fontSize: 13, color: Color(0xFF111827)),
-          ),
-        ),
-        Expanded(
-          flex: 2,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: TextFormField(
-              controller: apertura,
-              style: const TextStyle(fontSize: 13),
-              decoration: _deco('09:00 h'),
-            ),
-          ),
-        ),
-        Expanded(
-          flex: 2,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: TextFormField(
-              controller: cierre,
-              style: const TextStyle(fontSize: 13),
-              decoration: _deco('18:00 h'),
-            ),
-          ),
-        ),
-        Expanded(
-          flex: 2,
-          child: Text(
-            tipo,
-            style: const TextStyle(fontSize: 13, color: kTextoSecundario),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Campo extends StatelessWidget {
-  const _Campo({
-    required this.label,
-    required this.controller,
-    required this.hint,
-    this.requerido = false,
-    this.validator,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final String hint;
-  final bool requerido;
-  final String? Function(String?)? validator;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        RichText(
-          text: TextSpan(
-            text: label,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF374151),
-            ),
-            children: requerido
-                ? const [
-                    TextSpan(
-                      text: ' *',
-                      style: TextStyle(color: Colors.red),
-                    ),
-                  ]
-                : [],
-          ),
-        ),
-        const SizedBox(height: 6),
-        TextFormField(
-          controller: controller,
-          validator: validator,
-          style: const TextStyle(fontSize: 14, color: Color(0xFF111827)),
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: const TextStyle(color: Color(0xFFADB5BD), fontSize: 14),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(6),
-              borderSide: const BorderSide(color: Color(0xFFCED4DA)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(6),
-              borderSide: const BorderSide(color: kBotonColor, width: 1.5),
-            ),
-            filled: true,
-            fillColor: Colors.white,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _CampoDropdownLocal extends StatelessWidget {
-  const _CampoDropdownLocal({
-    required this.label,
-    required this.opciones,
-    required this.valorActual,
-    required this.onCambiado,
-    this.requerido = false,
-  });
-
-  final String label;
-  final List<String> opciones;
-  final String valorActual;
-  final ValueChanged<String?> onCambiado;
-  final bool requerido;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        RichText(
-          text: TextSpan(
-            text: label,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF374151),
-            ),
-            children: requerido
-                ? const [
-                    TextSpan(
-                      text: ' *',
-                      style: TextStyle(color: Colors.red),
-                    ),
-                  ]
-                : [],
-          ),
-        ),
-        const SizedBox(height: 6),
-        DropdownButtonFormField<String>(
-          initialValue: valorActual,
-          decoration: InputDecoration(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(6),
-              borderSide: const BorderSide(color: Color(0xFFCED4DA)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(6),
-              borderSide: const BorderSide(color: kBotonColor, width: 1.5),
-            ),
-            filled: true,
-            fillColor: Colors.white,
-          ),
-          items: opciones
-              .map(
-                (op) => DropdownMenuItem(
-                  value: op,
-                  child: Text(op, style: const TextStyle(fontSize: 14)),
-                ),
-              )
-              .toList(),
-          onChanged: onCambiado,
-        ),
-      ],
-    );
-  }
 }

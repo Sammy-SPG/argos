@@ -333,14 +333,22 @@ class _UsuariosAdminScreenState extends State<UsuariosAdminScreen> {
                           if (i > 0) const Divider(height: 16),
                           _FilaUsuario(
                             operador: _controladorOp.operadores[i],
-                            onVerFicha: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => FichaUsuarioAdminScreen(
-                                  controlador: widget.controlador,
-                                  operadorId: _controladorOp.operadores[i].id,
+                            onVerFicha: () async {
+                              final id = _controladorOp.operadores[i].id;
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => FichaUsuarioAdminScreen(
+                                    controlador: widget.controlador,
+                                    operadorId: id,
+                                  ),
                                 ),
-                              ),
-                            ),
+                              );
+                              if (mounted &&
+                                  widget.controlador.sesion?.rol ==
+                                      'administrador') {
+                                _recargar();
+                              }
+                            },
                           ),
                         ],
                       const Divider(height: 16),
