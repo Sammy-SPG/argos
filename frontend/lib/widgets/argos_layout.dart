@@ -83,43 +83,53 @@ class ArgosNavbar extends StatelessWidget {
           ),
 
           // Usuario y cerrar sesión.
-          Row(
-            children: [
-              if (!movil)
-                Text(
-                  nombreUsuario,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-              SizedBox(width: movil ? 0 : 20),
-              InkWell(
-                onTap: () async {
-                  final confirmado = await ArgosDialogo.mostrarConfirmacion(
-                    context,
-                    titulo: 'Confirmación',
-                    mensaje: '¿Esta seguro de cerrar su sesión?\n\nConfirme para cerrar la sesión.',
-                    etiquetaConfirmar: 'Confirmar',
-                    etiquetaCancelar: 'Cancelar',
-                    tipo: TipoDialogoArgos.info,
-                  );
-                  if (confirmado) onCerrarSesion();
-                },
-                borderRadius: BorderRadius.circular(4),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!movil)
+                  Flexible(
+                    child: Text(
+                      nombreUsuario,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 13,
+                      ),
+                    ),
                   ),
-                  child: Text(
-                    movil ? 'Salir' : 'Cerrar sesión',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
+                SizedBox(width: movil ? 0 : 20),
+                InkWell(
+                  onTap: () async {
+                    final confirmado = await ArgosDialogo.mostrarConfirmacion(
+                      context,
+                      titulo: 'Confirmación',
+                      mensaje: '¿Esta seguro de cerrar su sesión?\n\nConfirme para cerrar la sesión.',
+                      etiquetaConfirmar: 'Confirmar',
+                      etiquetaCancelar: 'Cancelar',
+                      tipo: TipoDialogoArgos.info,
+                    );
+                    if (confirmado) onCerrarSesion();
+                  },
+                  borderRadius: BorderRadius.circular(4),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      movil ? 'Salir' : 'Cerrar sesión',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -201,6 +211,7 @@ class ArgosScaffoldResponsivo extends StatelessWidget {
     final movil = esPantallaMovil(context);
 
     if (movil) {
+      final tecladoVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
       return Scaffold(
         backgroundColor: kFondoColor,
         // El drawer muestra el sidebar completo desde la izquierda.
@@ -219,9 +230,15 @@ class ArgosScaffoldResponsivo extends StatelessWidget {
                     onCerrarSesion: onCerrarSesion,
                     onAbrirDrawer: () => Scaffold.of(ctx).openDrawer(),
                   ),
-                  ArgosSubNavbar(texto: textoSubNavbar),
+                  Visibility(
+                    visible: !tecladoVisible,
+                    child: ArgosSubNavbar(texto: textoSubNavbar),
+                  ),
                   Expanded(child: contenido),
-                  const ArgosFooter(),
+                  Visibility(
+                    visible: !tecladoVisible,
+                    child: const ArgosFooter(),
+                  ),
                 ],
               );
             },
@@ -311,12 +328,14 @@ class BadgeRojo extends StatelessWidget {
             size: 13,
           ),
           const SizedBox(width: 4),
-          Text(
-            texto,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Color(0xFF991B1B),
-              fontWeight: FontWeight.w500,
+          Flexible(
+            child: Text(
+              texto,
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF991B1B),
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ],
@@ -350,12 +369,14 @@ class BadgeAzul extends StatelessWidget {
             size: 13,
           ),
           const SizedBox(width: 4),
-          Text(
-            texto,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Color(0xFF1D4ED8),
-              fontWeight: FontWeight.w500,
+          Flexible(
+            child: Text(
+              texto,
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF1D4ED8),
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ],
@@ -539,7 +560,7 @@ class _DialogoArgos extends StatelessWidget {
       backgroundColor: Colors.white,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 380),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(28, 28, 28, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -575,47 +596,52 @@ class _DialogoArgos extends StatelessWidget {
               const SizedBox(height: 24),
 
               // Botones
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  // Botón cancelar (solo en diálogos de confirmación)
-                  if (esConfirmacion) ...[
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(false),
-                      style: TextButton.styleFrom(
-                        foregroundColor: kTextoSecundario,
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    // Botón cancelar (solo en diálogos de confirmación)
+                    if (esConfirmacion) ...[
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(false),
+                        style: TextButton.styleFrom(
+                          foregroundColor: kTextoSecundario,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                        ),
+                        child: Text(etiquetaCancelar ?? 'Cancelar'),
+                      ),
+                    ],
+
+                    // Botón principal
+                    ElevatedButton(
+                      onPressed: () =>
+                          Navigator.of(context)
+                              .pop(esConfirmacion ? true : null),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kBotonColor,
+                        foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
+                          horizontal: 20,
                           vertical: 10,
                         ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        elevation: 1,
                       ),
-                      child: Text(etiquetaCancelar ?? 'Cancelar'),
+                      child: Text(
+                        etiquetaBoton,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ),
-                    const SizedBox(width: 8),
                   ],
-
-                  // Botón principal
-                  ElevatedButton(
-                    onPressed: () =>
-                        Navigator.of(context).pop(esConfirmacion ? true : null),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: kBotonColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 10,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      elevation: 1,
-                    ),
-                    child: Text(
-                      etiquetaBoton,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ],
           ),
