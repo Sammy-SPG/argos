@@ -2,26 +2,55 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import db from '@backend/libs/db';
+import { Prisma } from '@backend/generated/prisma/client';
 import {
   AlcancePermisoUsuario,
   EstadoUsuario,
   RolUsuario,
-} from '@backend/generated/prisma/enums';import { obtenerPermisosPorRol } from '@src/autorizacion/matriz-permisos';
+} from '@backend/generated/prisma/enums';
+import { obtenerPermisosPorRol } from '@src/autorizacion/matriz-permisos';
+import { PermisosService } from '@src/autorizacion/permisos.service';
+import type { SolicitudAutenticada } from '@src/autorizacion/solicitud-autenticada';
 import * as bcrypt from 'bcryptjs';
+import type { ActualizarUsuarioDto } from './dto/actualizar-usuario.dto';
 import { CrearAdministradorDto } from './dto/crear-administrador.dto';
 import { CrearGerenteDto } from './dto/crear-gerente.dto';
 import { CrearOperadorDto } from './dto/crear-operador.dto';
 import { ListarUsuariosDto } from './dto/listar-usuarios.dto';
 
 const RONDAS_BCRYPT = 12;
+const seleccionDetalle = {
+  id: true,
+  nombre: true,
+  apellido: true,
+  numeroControl: true,
+  rol: true,
+  estado: true,
+  sucursal: { select: { sucursalId: true } },
+  bloqueos: {
+    orderBy: { fecha: 'desc' },
+    take: 1,
+    select: {
+      fecha: true,
+      vencimientoPrevisto: true,
+      finalizacionEfectiva: true,
+    },
+  },
+} as const satisfies Prisma.UsuarioSelect;
 
 @Injectable()
 export class UsuarioService {
-  constructor() {}
+  private readonly logger = new Logger(UsuarioService.name);
+
+  constructor(
+    @Inject(PermisosService) private readonly permisos: PermisosService,
+  ) {}
 
   private validarActorYAlcance(
     solicitud: any,
@@ -37,7 +66,9 @@ export class UsuarioService {
     const sucursalId: number | null = solicitud?.sesion?.sucursalId ?? null;
 
     if (!rol || !alcance || rol === RolUsuario.operador) {
-      throw new ForbiddenException('No tienes permisos para realizar esta acciÃ³n.');
+      throw new ForbiddenException(
+        'No tienes permisos para realizar esta acciÃ³n.',
+      );
     }
 
     if (alcance === AlcancePermisoUsuario.asignado) {
@@ -70,7 +101,9 @@ export class UsuarioService {
     });
 
     if (duplicado) {
-      throw new ConflictException('Ya existe una cuenta con ese nÃºmero de control.');
+      throw new ConflictException(
+        'Ya existe una cuenta con ese nÃºmero de control.',
+      );
     }
 
     if (params.sucursalId !== null) {
@@ -172,10 +205,7 @@ export class UsuarioService {
     let sucursalIdFinal: number;
 
     if (actor.alcance === AlcancePermisoUsuario.asignado) {
-      if (
-        dto.sucursalId !== undefined &&
-        dto.sucursalId !== actor.sucursalId
-      ) {
+      if (dto.sucursalId !== undefined && dto.sucursalId !== actor.sucursalId) {
         throw new ForbiddenException(
           'No puedes asignar un operador a una sucursal distinta a la de tu sesiÃ³n.',
         );
@@ -286,32 +316,19 @@ export class UsuarioService {
       where: {
         AND: [{ id }, condicionAlcance],
       },
-      select: {
-        id: true,
-        nombre: true,
-        apellido: true,
-        numeroControl: true,
-        rol: true,
-        estado: true,
-        sucursal: {
-          select: { sucursalId: true },
-        },
-        bloqueos: {
-          orderBy: { fecha: 'desc' },
-          take: 1,
-          select: {
-            fecha: true,
-            vencimientoPrevisto: true,
-            finalizacionEfectiva: true,
-          },
-        },
-      },
+      select: seleccionDetalle,
     });
 
     if (!usuario) {
       throw new NotFoundException('Cuenta de usuario no encontrada.');
     }
 
+    return this.presentarDetalle(usuario);
+  }
+
+  private presentarDetalle(
+    usuario: Prisma.UsuarioGetPayload<{ select: typeof seleccionDetalle }>,
+  ) {
     const ahora = new Date();
     const ultimoBloqueo = usuario.bloqueos?.[0];
     const bloqueoVigente = Boolean(
@@ -338,7 +355,131 @@ export class UsuarioService {
             vigente: false,
           },
     };
+  }
+
+  async actualizar(
+    id: number,
+    dto: ActualizarUsuarioDto,
+    solicitud: SolicitudAutenticada,
+  ) {
+    const actor = this.validarActorYAlcance(solicitud, true);
+    const { nombre, apellido, numeroControl, rol, sucursalId } = dto;
+    if (
+      actor.rol !== RolUsuario.administrador &&
+      (rol !== undefined || sucursalId !== undefined)
+    ) {
+      throw new ForbiddenException(
+        'Solo el administrador puede cambiar el rol o asignar una sucursal.',
+      );
     }
+    if (
+      nombre === undefined &&
+      apellido === undefined &&
+      numeroControl === undefined &&
+      rol === undefined
+    ) {
+      throw new BadRequestException(
+        'Envía al menos un dato de usuario para actualizar.',
+      );
+    }
+
+    const alcance = this.construirCondicionAlcance(
+      actor.alcance,
+      actor.sucursalId,
+    );
+    const ahora = new Date();
+    const { usuario, cambiaRol } = await db.$transaction(async (tx) => {
+      const anterior = await tx.usuario.findFirst({
+        where: { id, ...alcance },
+        select: { rol: true, sucursal: { select: { sucursalId: true } } },
+      });
+      if (!anterior) {
+        throw new NotFoundException('Cuenta de usuario no encontrada.');
+      }
+
+      const cambiaRol = rol !== undefined && rol !== anterior.rol;
+      const requiereSucursal =
+        cambiaRol &&
+        rol !== RolUsuario.administrador &&
+        anterior.sucursal === null;
+      if (requiereSucursal && sucursalId === undefined) {
+        throw new BadRequestException(
+          'Selecciona una sucursal para el nuevo rol.',
+        );
+      }
+      if (sucursalId !== undefined) {
+        if (!requiereSucursal) {
+          throw new BadRequestException(
+            'La sucursal solo se asigna al cambiar de rol una cuenta sin sucursal.',
+          );
+        }
+        const sucursal = await tx.sucursal.findUnique({
+          where: { id: sucursalId },
+          select: { id: true },
+        });
+        if (!sucursal) {
+          throw new BadRequestException('La sucursal indicada no existe.');
+        }
+      }
+
+      // Volver a comprobar alcance y rol al escribir evita aplicar una edición a una cuenta que cambió durante la operación.
+      const usuario = await tx.usuario
+        .update({
+          where: { id, AND: [alcance, { rol: anterior.rol }] },
+          data: { nombre, apellido, numeroControl, rol, actualizado: ahora },
+          select: seleccionDetalle,
+        })
+        .catch((error: unknown) => {
+          if (error instanceof Prisma.PrismaClientKnownRequestError) {
+            if (error.code === 'P2002') {
+              throw new ConflictException(
+                'Ya existe una cuenta con ese número de control.',
+              );
+            }
+            if (error.code === 'P2025') {
+              throw new ConflictException(
+                'La cuenta cambió durante la edición. Vuelve a abrir la ficha.',
+              );
+            }
+          }
+          throw error;
+        });
+
+      if (sucursalId !== undefined) {
+        usuario.sucursal = await tx.usuarioSucursal.create({
+          data: {
+            usuarioId: id,
+            sucursalId,
+            creado: ahora,
+            actualizado: ahora,
+          },
+          select: { sucursalId: true },
+        });
+      }
+      if (cambiaRol) {
+        await tx.permisoUsuario.deleteMany({ where: { usuarioId: id } });
+        await tx.permisoUsuario.createMany({
+          data: obtenerPermisosPorRol(rol).map((permiso) => ({
+            ...permiso,
+            usuarioId: id,
+            creado: ahora,
+            actualizado: ahora,
+          })),
+        });
+      }
+
+      return { usuario, cambiaRol };
+    });
+
+    if (cambiaRol) {
+      await this.permisos.invalidarUsuario(id).catch(() => {
+        this.logger.warn(
+          `No se pudo invalidar la caché de permisos del usuario ${id}.`,
+        );
+      });
+    }
+    return this.presentarDetalle(usuario);
+  }
 
   /**
    * Activa o desactiva una cuenta operador dentro del alcance del actor.
