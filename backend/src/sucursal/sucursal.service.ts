@@ -1,12 +1,14 @@
 import {
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { EstadoSucursal } from '@backend/generated/prisma/enums';
 import db from '@backend/libs/db';
 import type { SolicitudAutenticada } from '@src/autorizacion/solicitud-autenticada';
+import { ConexionesEventosService } from '@src/websocket/conexiones-eventos.service';
 import type {
   ActualizarSucursalDto,
   CrearSucursalDto,
@@ -25,6 +27,11 @@ const ubicacion = { municipio: { include: { estado: true } } } as const;
 
 @Injectable()
 export class SucursalService {
+  constructor(
+    @Inject(ConexionesEventosService)
+    private readonly conexiones: ConexionesEventosService,
+  ) {}
+
   async crear(
     { zonaHoraria, estado = EstadoSucursal.activa, ...datos }: CrearSucursalDto,
     solicitud: SolicitudAutenticada,
@@ -88,13 +95,13 @@ export class SucursalService {
     });
   }
 
-  actualizarEstado(
+  async actualizarEstado(
     id: number,
     estado: EstadoSucursal,
     solicitud: SolicitudAutenticada,
   ) {
     this.verificarAlcanceGlobal(solicitud);
-    return transaccionSucursal(id, async (tx) => {
+    const resultado = await transaccionSucursal(id, async (tx) => {
       const sucursal = await tx.sucursal.update({
         where: { id },
         data: { estado },
@@ -114,6 +121,10 @@ export class SucursalService {
         eventosAbiertos,
       };
     });
+    if (estado === EstadoSucursal.inactiva) {
+      this.conexiones.desconectarSucursal(id);
+    }
+    return resultado;
   }
 
   private verificarAlcanceGlobal(solicitud: SolicitudAutenticada) {

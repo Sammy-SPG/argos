@@ -11,7 +11,10 @@ import {
   type PoliticaAcceso,
 } from '@src/autorizacion/decorators/requiere-permiso.decorator';
 import { PermisosService } from '@src/autorizacion/permisos.service';
-import type { SolicitudAutenticada } from '@src/autorizacion/solicitud-autenticada';
+import type {
+  SolicitudAutenticada,
+  SolicitudServicio,
+} from '@src/autorizacion/solicitud-autenticada';
 
 @Injectable()
 export class PermisosGuard implements CanActivate {
@@ -36,7 +39,13 @@ export class PermisosGuard implements CanActivate {
 
     const solicitud = contexto
       .switchToHttp()
-      .getRequest<SolicitudAutenticada>();
+      .getRequest<SolicitudAutenticada & SolicitudServicio>();
+    if (politica.tipo === 'servicio') {
+      if (!solicitud.servicio) {
+        throw new ForbiddenException('Se requiere un servicio autenticado.');
+      }
+      return true;
+    }
     if (!solicitud.sesion) {
       throw new ForbiddenException('Se requiere una sesión validada.');
     }

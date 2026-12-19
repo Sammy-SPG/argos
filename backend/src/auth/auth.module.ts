@@ -5,10 +5,12 @@ import { AuthController } from '@src/auth/auth.controller';
 import { AuthService } from '@src/auth/auth.service';
 import { AuthGuard } from '@src/auth/guards/auth.guard';
 import { AutorizacionModule } from '@src/autorizacion/autorizacion.module';
+import { ConexionesEventosModule } from '@src/websocket/conexiones-eventos.module';
 
 @Module({
   imports: [
     AutorizacionModule,
+    ConexionesEventosModule,
     JwtModule.registerAsync({
       // La configuración se valida al iniciar y no utiliza un secreto por defecto.
       useFactory: (): JwtModuleOptions => {

@@ -1,0 +1,32 @@
+{
+  "origen": "receptor-laboratorio",
+  "cuenta": "1234",
+  "receptor": "R001",
+  "prefijo": "L001",
+  "particion": "01",
+  "zonas": [
+    {
+      "numero": "001",
+      "tipo": "perimetral",
+      "nombre": "Acceso principal",
+      "descripcion": "Puerta de acceso al entorno de monitoreo simulado",
+      "sensor": {
+        "tipo": "magnético",
+        "etiqueta": "Contacto magnético de acceso principal",
+        "descripcion": "Sensor simulado de apertura de puerta"
+      }
+    },
+    {
+      "numero": "007",
+      "tipo": "interior",
+      "nombre": "Interior de sucursal",
+      "descripcion": "Área interior del entorno de monitoreo simulado",
+      "sensor": {
+        "tipo": "movimiento",
+        "etiqueta": "Sensor de movimiento interior",
+        "descripcion": "Sensor simulado de movimiento"
+      }
+    }
+  ],
+  "camaraZona": "001"
+}

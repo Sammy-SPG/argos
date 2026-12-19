@@ -8,3 +8,7 @@ export interface SolicitudAutenticada extends Request {
   permisos: readonly PermisoDeRol[];
   permisoAutorizado: PermisoDeRol;
 }
+
+export interface SolicitudServicio extends Request {
+  servicio: { origen: string };
+}

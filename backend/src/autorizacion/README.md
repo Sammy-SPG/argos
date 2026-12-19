@@ -279,7 +279,7 @@ Al implementar se deberán comprobar solicitudes concurrentes reales: dos usuari
 
 | Operación | Actor técnico | Regla | Referencias |
 | --- | --- | --- | --- |
-| Recibir señales | Emisor o receptor autorizado | Autenticación del contrato de integración, independiente de los tres roles humanos. El contrato sigue pendiente. | RF-4.01 |
+| Recibir señales | Receptor autorizado | `@Servicio()` exige la credencial `DC09_API_TOKEN` e identifica el origen configurado en `DC09_ORIGEN`. | RF-4.01 |
 | Normalizar la señal | Backend o adaptador | Procesar un mensaje aceptado y conservar el origen. | RF-4.02 |
 | Vincular sucursal y zona | Backend | Validar relaciones y claves del contrato. | RF-4.04 |
 | Clasificar | Backend | Aplicar reglas, horario y configuración vigente. | RF-4.05 |
@@ -424,8 +424,8 @@ Estas rutas usan los mismos guards y permisos que utilizarán los módulos de ne
 ## Aplicación de la matriz
 
 1. **Asignaciones:** `npm run seed:permisos` reemplaza los permisos de cada usuario por `obtenerPermisosPorRol(rol)`, en una transacción por usuario. Se excluyen propuestas pendientes y no se habilita edición individual. La futura creación de cuentas deberá generar el mismo perfil en su transacción.
-2. **Autenticación:** `AuthGuard` verifica JWT y estado SQL en cada petición. `@Publica()` omite esa validación para login; `@SoloSesion()` se utiliza en me y logout. Las sesiones no se cachean en Redis.
-3. **Autorización:** `PermisosGuard` lee `@RequierePermiso(...)`, obtiene las asignaciones efectivas y entrega `solicitud.permisos` y `solicitud.permisoAutorizado`. Una ruta sin política se deniega. La política del método prevalece sobre una política de clase.
+2. **Autenticación:** `AuthGuard` verifica JWT y estado SQL en las peticiones de usuarios. `@Publica()` omite esa validación para login; `@SoloSesion()` se utiliza en me y logout. Las sesiones no se cachean en Redis. `@Servicio()` valida la credencial de integración y establece `solicitud.servicio.origen`.
+3. **Autorización:** `PermisosGuard` lee `@RequierePermiso(...)`, obtiene las asignaciones efectivas y entrega `solicitud.permisos` y `solicitud.permisoAutorizado`. Para `@Servicio()` exige la identidad previamente validada por `AuthGuard`. Una ruta sin política se deniega. La política del método prevalece sobre una política de clase.
 4. **Alcance:** los futuros servicios deberán filtrar sucursal y recursos, validar el rol administrable y revalidar estado y encargado dentro de las transacciones correspondientes. El guard solo comprueba recurso/acción; no convierte un ID enviado por el cliente en un recurso autorizado. En diagnóstico, el controlador exige que `:id` sea la identidad autenticada.
 5. **Caché:** `PermisosService.obtenerPermisos()` usa `permisos:usuario:<id>` con TTL `REDIS_TTL_SECONDS` (3600 por defecto). Valida usuario, rol, versión de matriz y estructura; descarta filas ajenas al perfil y limita el alcance al máximo del rol. Una lista vacía es válida y no concede acceso.
 6. **Fallos:** un error o ausencia de caché provoca consulta SQL. Si MySQL también falla se propaga el error; no se conceden permisos por ese fallo. La precarga tras login se hace después del commit: si falla, se entrega igualmente el token confirmado y se reintenta la carga en una petición posterior.

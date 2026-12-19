@@ -375,6 +375,7 @@ model ParticionSucursal {
   zonas    ZonaParticion[]
 
   @@unique([sucursalId, codigoCuenta, numero])
+  @@index([codigoCuenta])
   @@map("particion_sucursal")
 }
 
@@ -431,6 +432,7 @@ model RecepcionEvento {
   id                 Int                   @id @default(autoincrement())
   eventoSucursalId   Int?                  @map("evento_sucursal_id")
   origen             String
+  idRecepcionExterna  String?               @map("id_recepcion_externa") @db.VarChar(36)
   codigoExterno      String?               @map("codigo_externo")
   claveDeduplicacion String?               @map("clave_deduplicacion") @db.VarChar(191)
   contenido          Json
@@ -444,6 +446,7 @@ model RecepcionEvento {
   eventoSucursal EventoSucursal? @relation(fields: [eventoSucursalId], references: [id])
 
   // Los reenvíos conservan su recepción y apuntan al mismo evento operativo.
+  @@unique([origen, idRecepcionExterna])
   @@index([claveDeduplicacion])
   @@index([estado, recibido])
   @@map("recepcion_evento")

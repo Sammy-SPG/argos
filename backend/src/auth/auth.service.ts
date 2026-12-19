@@ -21,6 +21,7 @@ import {
   type RolUsuario,
 } from '@backend/generated/prisma/enums';
 import type { IniciarSesionDto } from '@src/auth/dto/iniciar-sesion.dto';
+import { ConexionesEventosService } from '@src/websocket/conexiones-eventos.service';
 import type {
   PayloadJwtSesion,
   RespuestaInicioSesion,
@@ -38,6 +39,8 @@ export class AuthService {
   constructor(
     @Inject(JwtService) private readonly jwtService: JwtService,
     @Inject(PermisosService) private readonly permisosService: PermisosService,
+    @Inject(ConexionesEventosService)
+    private readonly conexiones: ConexionesEventosService,
   ) { }
 
   /** Comprueba las credenciales y registra cada resultado de acceso de forma atómica. */
@@ -347,6 +350,7 @@ export class AuthService {
       // Cada lectura observa el estado confirmado después de adquirir los bloqueos SQL.
       { isolationLevel: 'ReadCommitted' },
     );
+    this.conexiones.desconectarSesion(sesionId);
   }
 
   /** Comparte la limpieza entre el cierre explícito y el reemplazo de sesiones vencidas. */

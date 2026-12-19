@@ -13,6 +13,7 @@ import { UsuarioModule } from './usuario/usuario.module';
 import { GeografiaModule } from './geografia/geografia.module';
 import { MonitoreoModule } from './monitoreo/monitoreo.module';
 import { SucursalModule } from './sucursal/sucursal.module';
+import { EventoModule } from './evento/evento.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { SucursalModule } from './sucursal/sucursal.module';
     UsuarioModule,
     SucursalModule,
     MonitoreoModule,
+    EventoModule,
     GeografiaModule,
   ],
   controllers: [AppController],

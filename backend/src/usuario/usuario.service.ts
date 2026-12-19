@@ -17,6 +17,7 @@ import {
 import { obtenerPermisosPorRol } from '@src/autorizacion/matriz-permisos';
 import { PermisosService } from '@src/autorizacion/permisos.service';
 import type { SolicitudAutenticada } from '@src/autorizacion/solicitud-autenticada';
+import { ConexionesEventosService } from '@src/websocket/conexiones-eventos.service';
 import * as bcrypt from 'bcryptjs';
 import type { ActualizarUsuarioDto } from './dto/actualizar-usuario.dto';
 import { CrearAdministradorDto } from './dto/crear-administrador.dto';
@@ -50,6 +51,8 @@ export class UsuarioService {
 
   constructor(
     @Inject(PermisosService) private readonly permisos: PermisosService,
+    @Inject(ConexionesEventosService)
+    private readonly conexiones: ConexionesEventosService,
   ) {}
 
   private validarActorYAlcance(
@@ -472,6 +475,7 @@ export class UsuarioService {
     });
 
     if (cambiaRol) {
+      this.conexiones.desconectarUsuario(id);
       await this.permisos.invalidarUsuario(id).catch(() => {
         this.logger.warn(
           `No se pudo invalidar la caché de permisos del usuario ${id}.`,
@@ -523,6 +527,9 @@ export class UsuarioService {
       where: { id },
       data: { estado, actualizado: ahora },
     });
+    if (estado === EstadoUsuario.inactivo) {
+      this.conexiones.desconectarUsuario(id);
+    }
 
     return { id, estado, actualizado: ahora };
   }

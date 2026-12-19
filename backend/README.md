@@ -96,8 +96,8 @@ backend/src/
 │   ├── zona/
 │   ├── sensor/
 │   └── camara/           # Previsto
-├── evento/               # Previsto
-│   └── contexto/
+├── evento/               # Recepción de señales y registro de eventos
+│   └── recepcion/
 ├── notificacion/         # Previsto
 ├── escalamiento/         # Previsto
 ├── atencion/             # Previsto
@@ -106,7 +106,7 @@ backend/src/
 
 `usuario/` agrupará las operaciones de los tres roles con DTO específicos, sin subcarpetas por rol. Las subcarpetas de sucursal y monitoreo organizan controlador, servicio y DTO; no obligan a crear módulos NestJS independientes. Los dispositivos se registrarán internamente en autenticación y se desactivan al finalizar la sesión. Los módulos de negocio indicados como previstos aún no se han creado.
 
-Los contratos HTTP, ejemplos y reglas de configuración están en [Sucursales](src/sucursal/README.md) y [Monitoreo](src/monitoreo/README.md).
+Los contratos HTTP, ejemplos y reglas están en [Sucursales](src/sucursal/README.md), [Monitoreo](src/monitoreo/README.md) y [Recepción de eventos](src/evento/README.md). La distribución de nuevas alertas en tiempo real está documentada en [WebSocket](src/websocket/README.md).
 
 ### Probar autorización
 
@@ -176,6 +176,18 @@ Las cuentas nuevas se crean activas, con nombre `john` y apellido `doe`. La cont
 | `16102026-3` | operador | Texcoco |
 
 Cada paso confirma sus propios cambios. Si un paso falla, `seed:init` se detiene y puede volver a ejecutarse después de corregir la causa. La semilla de usuarios conserva los datos de las cuentas que ya existen. Si una carga anterior dejó `16102026-2` como operador, la semilla de asignaciones reporta el conflicto de rol. También reporta si una de las cuentas ya está asignada a otra sucursal.
+
+### Monitoreo de laboratorio
+
+Una vez creada la sucursal de prueba Texcoco, ejecuta desde `backend/`:
+
+```bash
+npm run seed:monitoreo
+```
+
+El script solicita la IP y URL del stream de la cámara física (RTSP, RTSPS, HTTP o HTTPS). Lee el [catálogo de laboratorio](../dc09-sender/laboratorio.json) y prepara en Texcoco la cuenta `1234`, la partición `01`, las zonas `001` (acceso principal) y `007` (interior), y un sensor simulado en cada zona. Registra la cámara con prioridad `1` en la zona `001`. Ambas zonas corresponden a los escenarios actuales del emisor.
+
+La carga puede repetirse para actualizar la IP y el stream de la cámara prioritaria. Reutiliza los recursos existentes, activa los recursos de laboratorio y cancela la transacción si encuentra cuentas asignadas a otra sucursal o recursos ambiguos. Los sensores se asocian por zona y etiqueta; las señales actuales solo identifican zonas. No se muestra la URL de la cámara en el resumen.
 
 ## Ejecutar y comprobar la plantilla
 

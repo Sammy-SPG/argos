@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConexionesEventosModule } from '@src/websocket/conexiones-eventos.module';
 import { ContactoController } from './contacto/contacto.controller';
 import { ContactoService } from './contacto/contacto.service';
 import { DescansoController } from './descanso/descanso.controller';
@@ -9,6 +10,7 @@ import { SucursalController } from './sucursal.controller';
 import { SucursalService } from './sucursal.service';
 
 @Module({
+  imports: [ConexionesEventosModule],
   controllers: [
     SucursalController,
     HorarioController,

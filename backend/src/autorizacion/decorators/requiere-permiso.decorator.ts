@@ -7,6 +7,7 @@ export const POLITICA_ACCESO = 'argos:politica-acceso';
 export type PoliticaAcceso =
   | { tipo: 'publica' }
   | { tipo: 'sesion' }
+  | { tipo: 'servicio' }
   | { tipo: 'permiso'; modulo: ModuloPermiso; accion: AccionPermisoUsuario };
 
 /** Declara una ruta sin autenticación, como el inicio de sesión. */
@@ -16,6 +17,10 @@ export const Publica = () =>
 /** Exige sesión válida sin requerir un permiso de negocio adicional. */
 export const SoloSesion = () =>
   SetMetadata(POLITICA_ACCESO, { tipo: 'sesion' } satisfies PoliticaAcceso);
+
+/** Exige la credencial de integración del receptor DC-09. */
+export const Servicio = () =>
+  SetMetadata(POLITICA_ACCESO, { tipo: 'servicio' } satisfies PoliticaAcceso);
 
 /** El guard comprueba el permiso; el servicio de negocio debe aplicar su alcance. */
 export const RequierePermiso = (
