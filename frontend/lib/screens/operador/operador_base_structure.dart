@@ -16,11 +16,13 @@ class OperadorBaseStructure extends StatelessWidget {
     required this.controlador,
     required this.seccion,
     required this.child,
+    this.nombreSucursal,
   });
 
   final ControladorSesion controlador;
   final SeccionOperador seccion;
   final Widget child;
+  final String? nombreSucursal;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +35,7 @@ class OperadorBaseStructure extends StatelessWidget {
       nombreUsuario: cuenta,
       textoSubNavbar: sesion?.sucursalId == null
           ? 'Operador'
-          : 'Operador · Sucursal #${sesion!.sucursalId}',
+          : 'Operador · ${nombreSucursal ?? 'Sucursal #${sesion!.sucursalId}'}',
       onCerrarSesion: () async {
         await controlador.cerrarSesion();
         if (context.mounted) {

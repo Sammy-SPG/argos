@@ -1,83 +1,192 @@
-import 'package:flutter/services.dart';
-import 'package:frontend/screens/operador/decision_evento_screen.dart';
-import 'package:frontend/screens/operador/video_fullscreen_screen.dart';
+import 'dart:async';
+
+import 'package:frontend/screens/administrador/admin_base_structure.dart';
+import 'package:frontend/screens/gerente/gerente_base_structure.dart';
 import 'package:frontend/screens/operador/operador_base_structure.dart';
+import 'package:frontend/screens/operador/reproductor_evento.dart';
+import 'package:frontend/screens/operador/video_fullscreen_screen.dart';
+import 'package:frontend/services/operador/atencion_evento_service.dart';
+import 'package:frontend/services/operador/evento_service.dart';
 import 'package:frontend/state/controlador_sesion.dart';
+import 'package:frontend/state/operador/controlador_atencion_evento.dart';
 import 'package:frontend/widgets/argos_layout.dart';
 import 'package:material_ui/material_ui.dart';
 
-//Camaras
-const List<String> _camaras = [
-  'Cámara 01 · Acceso principal',
-  'Cámara 02 · Pasillo norte',
-  'Cámara 03 · Estacionamiento',
-];
-
 class AtencionEventoScreen extends StatefulWidget {
-  const AtencionEventoScreen({super.key, required this.controlador});
+  const AtencionEventoScreen({
+    super.key,
+    required this.controlador,
+    this.eventoId,
+    this.eventoInicial,
+  });
 
   final ControladorSesion controlador;
+  final int? eventoId;
+  final EventoResumen? eventoInicial;
+
+  static Future<void> abrir(
+    BuildContext context,
+    ControladorSesion controlador,
+    EventoResumen evento,
+  ) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => AtencionEventoScreen(
+        controlador: controlador,
+        eventoId: evento.id,
+        eventoInicial: evento,
+      ),
+    ),
+  );
 
   @override
   State<AtencionEventoScreen> createState() => _AtencionEventoScreenState();
 }
 
 class _AtencionEventoScreenState extends State<AtencionEventoScreen> {
-  // Índice de la cámara actualmente mostrada en el player.
-  int _indiceCamara = 0;
+  ControladorAtencionEvento? _consulta;
+  bool _pantallaCompleta = false;
 
-  /// Avanza a la siguiente cámara
-  void _cambiarCamara() {
-    setState(() {
-      _indiceCamara = (_indiceCamara + 1) % _camaras.length;
-    });
-  }
-
-  /// Abre el video en pantalla completa.
-  void _verSoloVideo(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            VideoFullscreenScreen(etiquetaCamara: _camaras[_indiceCamara]),
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    final id = widget.eventoId;
+    final token = widget.controlador.token;
+    if (id != null && token != null) {
+      _consulta = ControladorAtencionEvento(
+        AtencionEventoService(token: token),
+        id,
+      );
+      unawaited(_consulta!.cargar());
+    }
   }
 
   @override
-  Widget build(BuildContext context) => OperadorBaseStructure(
-    controlador: widget.controlador,
-    seccion: SeccionOperador.atencion,
-    child: _AreaContenido(
-      controlador: widget.controlador,
-      indiceCamara: _indiceCamara,
-      onCambiarCamara: _cambiarCamara,
-      onVerSoloVideo: () => _verSoloVideo(context),
-    ),
-  );
+  void dispose() {
+    _consulta?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _verSoloVideo(
+    ControladorAtencionEvento consulta,
+    String etiqueta,
+  ) async {
+    final video = consulta.video;
+    if (video == null) return;
+    setState(() => _pantallaCompleta = true);
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VideoFullscreenScreen(
+          etiquetaCamara: etiqueta,
+          url: video.hls,
+          urlWebrtc: video.webrtc,
+          encabezados: consulta.encabezados,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _pantallaCompleta = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final consulta = _consulta;
+    if (consulta == null) {
+      return _estructura(
+        const Center(child: Text('Selecciona un evento del listado.')),
+        widget.eventoInicial,
+      );
+    }
+    return ListenableBuilder(
+      listenable: consulta,
+      builder: (context, _) {
+        final datos = consulta.contexto;
+        return _estructura(
+          consulta.cargando
+              ? const Center(child: CircularProgressIndicator())
+              : consulta.error != null || datos == null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(consulta.error ?? 'Evento no disponible.'),
+                      TextButton(
+                        onPressed: consulta.cargar,
+                        child: const Text('Reintentar'),
+                      ),
+                    ],
+                  ),
+                )
+              : _AreaContenido(
+                  consulta: consulta,
+                  datos: datos,
+                  margen: widget.controlador.sesion?.rol == 'operador'
+                      ? margenContenidoOperador(context)
+                      : esPantallaMovil(context)
+                      ? const EdgeInsets.fromLTRB(16, 20, 16, 24)
+                      : const EdgeInsets.fromLTRB(32, 28, 32, 24),
+                  pantallaCompleta: _pantallaCompleta,
+                  onVerSoloVideo: _verSoloVideo,
+                ),
+          datos?.evento ?? widget.eventoInicial,
+        );
+      },
+    );
+  }
+
+  Widget _estructura(Widget child, EventoResumen? evento) {
+    switch (widget.controlador.sesion?.rol) {
+      case 'administrador':
+        return AdminBaseStructure(
+          controlador: widget.controlador,
+          tipo: AdminSidebarTipo.sucursal,
+          itemActivoSucursal: 2,
+          nombreSucursal: evento?.sucursal ?? 'Sucursal',
+          sucursalId: evento?.sucursalId ?? 0,
+          child: child,
+        );
+      case 'gerente':
+        return GerenteBaseStructure(
+          controlador: widget.controlador,
+          itemActivo: 6,
+          child: child,
+        );
+      default:
+        return OperadorBaseStructure(
+          controlador: widget.controlador,
+          seccion: SeccionOperador.atencion,
+          nombreSucursal: evento?.sucursal,
+          child: child,
+        );
+    }
+  }
 }
 
 class _AreaContenido extends StatelessWidget {
   const _AreaContenido({
-    required this.controlador,
-    required this.indiceCamara,
-    required this.onCambiarCamara,
+    required this.consulta,
+    required this.datos,
+    required this.margen,
+    required this.pantallaCompleta,
     required this.onVerSoloVideo,
   });
-
-  final ControladorSesion controlador;
-  final int indiceCamara;
-  final VoidCallback onCambiarCamara;
-  final VoidCallback onVerSoloVideo;
+  final ControladorAtencionEvento consulta;
+  final ContextoEvento datos;
+  final EdgeInsets margen;
+  final bool pantallaCompleta;
+  final void Function(ControladorAtencionEvento, String) onVerSoloVideo;
 
   @override
   Widget build(BuildContext context) {
+    final evento = datos.evento;
+    final camara = consulta.camaraActiva;
+    final etiqueta = camara == null
+        ? ''
+        : '${camara.etiqueta} · ${evento.zona}';
     return SingleChildScrollView(
-      padding: margenContenidoOperador(context),
+      padding: margen,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Encabezado
-          const SizedBox(
+          SizedBox(
             width: double.infinity,
             child: Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -85,7 +194,7 @@ class _AreaContenido extends StatelessWidget {
               spacing: 16,
               runSpacing: 4,
               children: [
-                Text(
+                const Text(
                   'Atención del evento',
                   style: TextStyle(
                     fontSize: 28,
@@ -94,76 +203,48 @@ class _AreaContenido extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '31 de octubre de 2026 · 18:42 h',
-                  style: TextStyle(fontSize: 13, color: kTextoSecundario),
+                  evento.fechaHora,
+                  style: const TextStyle(fontSize: 13, color: kTextoSecundario),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Evento 1042 · Intrusión · Sucursal Centro · Zona 03 / Acceso principal',
-            style: TextStyle(fontSize: 13, color: kTextoSecundario),
+          Text(
+            'Evento ${evento.id} · ${evento.anomaliaEtiqueta} · ${evento.sucursal} · Zona ${evento.numeroZona} / ${evento.zona}',
+            style: const TextStyle(fontSize: 13, color: kTextoSecundario),
           ),
           const SizedBox(height: 16),
-
-          // Botón tomar atención
-          _BotonTomarAtencion(
-            onPressed: () async {
-              await ArgosDialogo.mostrar(
-                context,
-                titulo: 'Operación completada',
-                mensaje:
-                    'Atención tomada con éxito\n\n'
-                    'La atención del evento se te asignó correctamente.',
-                tipo: TipoDialogoArgos.exito,
-              );
-              if (!context.mounted) return;
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      DecisionEventoScreen(controlador: controlador),
-                ),
-              );
-            },
-          ),
+          const _BotonTomarAtencion(onPressed: null),
           const SizedBox(height: 16),
-
-          // Banner
-          const _BannerInfo(
-            texto:
-                'Evento disponible para atención\n'
-                'Toma la atención para asumir el seguimiento. '
-                'Si otra persona lo toma primero, se mostrará un aviso de asignación.',
+          _BannerInfo(
+            texto: evento.encargadoId == null
+                ? 'Evento ${evento.estadoEtiqueta.toLowerCase()} · Sin encargado\nPuedes consultar el contexto y el video en vivo.'
+                : '${evento.estadoEtiqueta} · Con encargado\nPuedes consultar el contexto y el video en vivo.',
           ),
           const SizedBox(height: 20),
-
-          // Dos columnas
           LayoutBuilder(
             builder: (context, constraints) {
               final video = _ColumnaVideo(
-                indiceCamara: indiceCamara,
-                onCambiarCamara: onCambiarCamara,
-                onVerSoloVideo: onVerSoloVideo,
+                consulta: consulta,
+                etiqueta: etiqueta,
+                pantallaCompleta: pantallaCompleta,
+                onVerSoloVideo: () => onVerSoloVideo(consulta, etiqueta),
               );
-              final dosColumnas = constraints.maxWidth >= 640;
-              if (dosColumnas) {
+              final contexto = _ColumnaContexto(datos: datos);
+              if (constraints.maxWidth >= 640) {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(flex: 5, child: video),
                     const SizedBox(width: 20),
-                    const Expanded(flex: 4, child: _ColumnaContexto()),
+                    Expanded(flex: 4, child: contexto),
                   ],
                 );
               }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  video,
-                  const SizedBox(height: 20),
-                  const _ColumnaContexto(),
-                ],
+                children: [video, const SizedBox(height: 20), contexto],
               );
             },
           ),
@@ -173,24 +254,31 @@ class _AreaContenido extends StatelessWidget {
   }
 }
 
-// Columna video
 class _ColumnaVideo extends StatelessWidget {
   const _ColumnaVideo({
-    required this.indiceCamara,
-    required this.onCambiarCamara,
+    required this.consulta,
+    required this.etiqueta,
+    required this.pantallaCompleta,
     required this.onVerSoloVideo,
   });
-
-  final int indiceCamara;
-  final VoidCallback onCambiarCamara;
+  final ControladorAtencionEvento consulta;
+  final String etiqueta;
+  final bool pantallaCompleta;
   final VoidCallback onVerSoloVideo;
 
   @override
   Widget build(BuildContext context) {
+    final video = pantallaCompleta ? null : consulta.video;
+    final sinCamara = consulta.camaraActiva == null;
+    final accion = OutlinedButton.styleFrom(
+      foregroundColor: const Color(0xFF374151),
+      side: const BorderSide(color: Color(0xFFD1D5DB)),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Player
         Container(
           width: double.infinity,
           decoration: BoxDecoration(
@@ -200,139 +288,41 @@ class _ColumnaVideo extends StatelessWidget {
           constraints: const BoxConstraints(maxHeight: 260),
           child: AspectRatio(
             aspectRatio: 16 / 9,
-            child: Stack(
-              children: [
-                // TODO: widget de video real
-                const Center(
-                  child: Icon(
-                    Icons.videocam_outlined,
-                    color: Colors.white24,
-                    size: 48,
-                  ),
-                ),
-
-                // Badge cámara activa (cambia con _indiceCamara)
-                Positioned(
-                  top: 10,
-                  left: 10,
-                  right: 10,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.circle,
-                                color: Colors.red,
-                                size: 8,
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  'En vivo · ${_camaras[indiceCamara].split(' · ').first}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Text(
-                        '18:42:16',
-                        style: TextStyle(color: Colors.white70, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-
-                Positioned(
-                  bottom: 10,
-                  left: 10,
-                  right: 10,
-                  child: Align(
-                    alignment: Alignment.bottomLeft,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      // Muestra la etiqueta de la cámara activa
-                      child: Text(
-                        _camaras[indiceCamara],
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: ReproductorEvento(
+                key: ValueKey((video, consulta.revisionVideo)),
+                url: video?.hls,
+                urlWebrtc: video?.webrtc,
+                encabezados: consulta.encabezados,
+                etiqueta: etiqueta,
+                cargando: consulta.cargandoVideo,
+                mensaje: sinCamara
+                    ? 'No hay cámaras disponibles para esta zona.'
+                    : consulta.errorVideo,
+                onReintentar: sinCamara ? null : consulta.cargarVideo,
+              ),
             ),
           ),
         ),
         const SizedBox(height: 10),
-
         Wrap(
           spacing: 10,
           runSpacing: 8,
           children: [
-            // Cambiar cámara: cicla entre las cámaras disponibles
             OutlinedButton(
-              onPressed: onCambiarCamara,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF374151),
-                side: const BorderSide(color: Color(0xFFD1D5DB)),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
+              onPressed: consulta.puedeCambiarCamara
+                  ? consulta.cambiarCamara
+                  : null,
+              style: accion,
               child: const Text(
                 'Cambiar cámara',
                 style: TextStyle(fontSize: 13),
               ),
             ),
-            // Ver solo el video: abre VideoFullscreenScreen
             OutlinedButton(
-              onPressed: onVerSoloVideo,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF374151),
-                side: const BorderSide(color: Color(0xFFD1D5DB)),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
+              onPressed: consulta.video != null ? onVerSoloVideo : null,
+              style: accion,
               child: const Text(
                 'Ver solo el video',
                 style: TextStyle(fontSize: 13),
@@ -346,192 +336,99 @@ class _ColumnaVideo extends StatelessWidget {
 }
 
 class _ColumnaContexto extends StatelessWidget {
-  const _ColumnaContexto();
+  const _ColumnaContexto({required this.datos});
+  final ContextoEvento datos;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _TarjetaBlanca(
-          titulo: 'Contexto y contactos',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Sensor · 03 · Apertura de puerta',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF111827),
-                ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _TarjetaBlanca(
+        titulo: 'Contexto y contactos',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Zona ${datos.evento.numeroZona} · ${datos.evento.zona}',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            if (datos.numeroParticion != null)
+              Text(
+                'Partición ${datos.numeroParticion} · Cuenta ${datos.cuenta ?? '-'}',
+                style: const TextStyle(fontSize: 13, color: kTextoSecundario),
               ),
-              const SizedBox(height: 4),
+            if (datos.codigo != null)
+              Text(
+                'Señal ${datos.formato ?? ''} · Código ${datos.codigo}',
+                style: const TextStyle(fontSize: 13, color: kTextoSecundario),
+              ),
+            const SizedBox(height: 10),
+            if (datos.sensores.isEmpty)
               const Text(
-                'Señal fuera de horario',
+                'Sin sensores asociados.',
                 style: TextStyle(fontSize: 13, color: kTextoSecundario),
               ),
-              const SizedBox(height: 10),
-              const Text(
-                'María López · Gerente',
-                style: TextStyle(
+            for (final sensor in datos.sensores) ...[
+              Text(
+                sensor.etiqueta,
+                style: const TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF111827),
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 2),
+              Text(
+                '${sensor.tipo ?? 'Sensor'} · ${sensor.estado}',
+                style: const TextStyle(fontSize: 13, color: kTextoSecundario),
+              ),
+              if (sensor.descripcion.isNotEmpty)
+                Text(
+                  sensor.descripcion,
+                  style: const TextStyle(fontSize: 12, color: kTextoSecundario),
+                ),
+              const SizedBox(height: 6),
+            ],
+            const SizedBox(height: 12),
+            const Text(
+              'Contactos pendientes de integrar',
+              style: TextStyle(fontSize: 13, color: kTextoSecundario),
+            ),
+            const SizedBox(height: 12),
+            const _BotonContacto(
+              texto: 'Copiar teléfono · Windows',
+              onPressed: null,
+            ),
+            const SizedBox(height: 8),
+            const _BotonContacto(texto: 'Llamar · Android', onPressed: null),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      _TarjetaBlanca(
+        titulo: 'Actividad del evento',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (datos.historial.isEmpty)
               const Text(
-                'Contacto de seguridad',
-                style: TextStyle(fontSize: 12, color: kTextoSecundario),
+                'Sin actividad registrada.',
+                style: TextStyle(fontSize: 13, color: kTextoSecundario),
               ),
-              const SizedBox(height: 12),
-              _BotonContacto(
-                texto: 'Copiar teléfono · Windows',
-                onPressed: () => _mostrarMenuCopiar(context),
+            for (final registro in datos.historial) ...[
+              _FilaActividad(
+                hora: registro.fechaHora,
+                texto: registro.etiqueta,
               ),
-              const SizedBox(height: 8),
-              _BotonContacto(
-                texto: 'Llamar · Android',
-                onPressed: () => _mostrarMenuLlamadas(context),
-              ),
+              if (registro.observacion != null)
+                Text(
+                  registro.observacion!,
+                  style: const TextStyle(fontSize: 12, color: kTextoSecundario),
+                ),
+              const SizedBox(height: 6),
             ],
-          ),
+          ],
         ),
-        const SizedBox(height: 16),
-        const _TarjetaBlanca(
-          titulo: 'Actividad del evento',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _FilaActividad(hora: '18:42 h', texto: 'Evento registrado'),
-              SizedBox(height: 6),
-              _FilaActividad(hora: '', texto: 'Pendiente de asignación'),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-const _contactos = [
-  (
-    icono: Icons.local_fire_department_outlined,
-    nombre: 'Bomberos',
-    numero: '068',
-  ),
-  (
-    icono: Icons.local_police_outlined,
-    nombre: 'Seguridad Pública',
-    numero: '911',
-  ),
-  (
-    icono: Icons.medical_services_outlined,
-    nombre: 'Cruz Roja / Ambulancia',
-    numero: '065',
-  ),
-  (
-    icono: Icons.person_outline,
-    nombre: 'Encargado / Gerente',
-    numero: 'TODO: número real del API',
-  ),
-];
-
-/// Muestra un diálogo con opciones de número de emergencia para copiar.
-void _mostrarMenuCopiar(BuildContext context) {
-  showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      scrollable: true,
-      title: const Text(
-        'Copiar número telefónico',
-        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
       ),
-      contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: _contactos.map((c) {
-          return ListTile(
-            leading: Icon(c.icono, size: 20),
-            title: Text(
-              c.nombre,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-            ),
-            subtitle: Text(
-              c.numero,
-              style: const TextStyle(fontSize: 12, color: kTextoSecundario),
-            ),
-            onTap: () {
-              Navigator.of(dialogContext).pop();
-              Clipboard.setData(ClipboardData(text: c.numero));
-              ArgosDialogo.mostrar(
-                context,
-                titulo: 'Número copiado',
-                mensaje: 'El número ${c.numero} fue copiado al portapapeles.',
-                tipo: TipoDialogoArgos.exito,
-              );
-            },
-          );
-        }).toList(),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Cancelar'),
-        ),
-      ],
-    ),
-  );
-}
-
-//Menu de llamadas: Android
-/// Muestra un diálogo con opciones de contacto de emergencia.
-void _mostrarMenuLlamadas(BuildContext context) {
-  showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      scrollable: true,
-      title: const Text(
-        'Seleccionar contacto',
-        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-      ),
-      contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: _contactos.map((c) {
-          return ListTile(
-            leading: Icon(c.icono, size: 20),
-            title: Text(
-              c.nombre,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-            ),
-            subtitle: Text(
-              c.numero,
-              style: const TextStyle(fontSize: 12, color: kTextoSecundario),
-            ),
-            onTap: () {
-              Navigator.of(dialogContext).pop();
-              // TODO: en Android real usaría url_launcher con tel:
-              ArgosDialogo.mostrar(
-                context,
-                titulo: 'Llamada iniciada',
-                mensaje:
-                    'En dispositivos móviles se abrirá la app de teléfono '
-                    'con el número seleccionado.',
-                tipo: TipoDialogoArgos.info,
-              );
-            },
-          );
-        }).toList(),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Cancelar'),
-        ),
-      ],
-    ),
+    ],
   );
 }
 
@@ -608,7 +505,7 @@ class _TarjetaBlanca extends StatelessWidget {
 class _BotonContacto extends StatelessWidget {
   const _BotonContacto({required this.texto, required this.onPressed});
   final String texto;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -645,7 +542,7 @@ class _FilaActividad extends StatelessWidget {
 
 class _BotonTomarAtencion extends StatelessWidget {
   const _BotonTomarAtencion({required this.onPressed});
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   @override
   Widget build(BuildContext context) {
     return ElevatedButton.icon(

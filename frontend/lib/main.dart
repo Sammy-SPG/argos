@@ -11,13 +11,26 @@ void main() {
 }
 
 // Raíz de la aplicación.
-class ArgosApp extends StatelessWidget {
+class ArgosApp extends StatefulWidget {
   const ArgosApp({super.key});
+
+  @override
+  State<ArgosApp> createState() => _ArgosAppState();
+}
+
+class _ArgosAppState extends State<ArgosApp> {
+  final _controlador = ControladorSesion();
+
+  @override
+  void dispose() {
+    _controlador.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return InheritedControladorSesion(
-      controlador: ControladorSesion(),
+      controlador: _controlador,
       child: const MaterialApp(
         title: 'Argos APEX',
         themeMode: ThemeMode.light,

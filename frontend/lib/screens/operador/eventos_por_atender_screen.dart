@@ -1,4 +1,6 @@
-import 'package:frontend/screens/operador/atencion_evento_confirmado_screen.dart';
+import 'package:frontend/screens/operador/consulta_eventos.dart';
+import 'package:frontend/services/operador/evento_service.dart';
+import 'package:frontend/state/operador/controlador_evento.dart';
 import 'package:frontend/screens/operador/atencion_evento_screen.dart';
 import 'package:frontend/screens/operador/operador_base_structure.dart';
 import 'package:frontend/state/controlador_sesion.dart';
@@ -33,13 +35,18 @@ class EventosPorAtenderScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => OperadorBaseStructure(
-    controlador: controlador,
-    seccion: SeccionOperador.eventos,
-    child: _AreaContenido(
+  Widget build(BuildContext context) => ConsultaEventos(
+    sesion: controlador,
+    builder: (context, consulta) => OperadorBaseStructure(
       controlador: controlador,
-      nombreCompleto: controlador.sesion?.nombreCompleto ?? 'Operador',
-      numeroControl: controlador.sesion?.numeroControl ?? '',
+      seccion: SeccionOperador.eventos,
+      nombreSucursal: consulta.listado?.sucursal,
+      child: _AreaContenido(
+        controlador: controlador,
+        consulta: consulta,
+        nombreCompleto: controlador.sesion?.nombreCompleto ?? 'Operador',
+        numeroControl: controlador.sesion?.numeroControl ?? '',
+      ),
     ),
   );
 }
@@ -47,16 +54,24 @@ class EventosPorAtenderScreen extends StatelessWidget {
 class _AreaContenido extends StatelessWidget {
   const _AreaContenido({
     required this.controlador,
+    required this.consulta,
     required this.nombreCompleto,
     required this.numeroControl,
   });
 
   final ControladorSesion controlador;
+  final ControladorEvento consulta;
   final String nombreCompleto;
   final String numeroControl;
 
   @override
   Widget build(BuildContext context) {
+    final eventos = consulta.listado?.eventos ?? [];
+    final tieneAtencion = eventos.any(
+      (evento) =>
+          evento.encargadoId == controlador.sesion?.usuarioId &&
+          evento.encargadoId != null,
+    );
     return SingleChildScrollView(
       padding: margenContenidoOperador(context),
       child: Column(
@@ -76,40 +91,31 @@ class _AreaContenido extends StatelessWidget {
           // Subtítulo con datos del operador
           // Reemplazar "Sucursal Centro" por nombre real
           Text(
-            'Sucursal Centro · $nombreCompleto · $numeroControl',
+            '${consulta.listado?.sucursal ?? 'Sucursal #${controlador.sesion?.sucursalId ?? '-'}'} · $nombreCompleto · $numeroControl',
             style: const TextStyle(fontSize: 13, color: kTextoSecundario),
           ),
           const SizedBox(height: 20),
 
-          // Banner de estado de atención
-          // Mostrar solo cuando no hay evento en atención activa
-          const _BannerInfo(
-            texto: 'Sin atención activa. Puedes tomar un evento disponible.',
+          _BannerInfo(
+            texto: tieneAtencion ? 'Tienes una atención activa.' : 'Sin atención activa. Puedes consultar los eventos disponibles.',
           ),
           const SizedBox(height: 20),
-
-          // Evento pendiente
-          //Generar dinámicamente desde la lista del API
-          _TarjetaEvento(
-            controlador: controlador,
-            id: 1042,
-            anomalia: 'Intrusión',
-            estado: 'Pendiente · Sin encargado',
-            ubicacion: 'Acceso principal · Zona 03',
-            fechaHora: '31 de octubre de 2026 · 18:42 h',
-          ),
-          const SizedBox(height: 16),
-
-          // Tarjeta de evento confirmado sin encargado
-          // Generar dinámicamente desde la lista del API
-          _TarjetaConfirmado(
-            controlador: controlador,
-            titulo: 'Confirmado sin encargado',
-            descripcion: 'Variante del evento 1042',
-            detalle:
-                'Conserva su confirmación al liberarse. Otra persona puede '
-                'tomar la atención sin volver a confirmar el incidente.',
-          ),
+          if (consulta.error != null) ...[
+            _BannerInfo(texto: consulta.error!),
+            TextButton(
+              onPressed: consulta.actualizar,
+              child: const Text('Reintentar'),
+            ),
+          ],
+          if (consulta.cargando)
+            const Center(child: CircularProgressIndicator())
+          else if (eventos.isEmpty && consulta.error == null)
+            const _BannerInfo(texto: 'Sin eventos en curso.')
+          else
+            for (final evento in eventos) ...[
+              _TarjetaEvento(controlador: controlador, evento: evento),
+              const SizedBox(height: 16),
+            ],
         ],
       ),
     );
@@ -154,21 +160,10 @@ class _BannerInfo extends StatelessWidget {
 
 // Evento pendiente
 class _TarjetaEvento extends StatelessWidget {
-  const _TarjetaEvento({
-    required this.controlador,
-    required this.id,
-    required this.anomalia,
-    required this.estado,
-    required this.ubicacion,
-    required this.fechaHora,
-  });
+  const _TarjetaEvento({required this.controlador, required this.evento});
 
   final ControladorSesion controlador;
-  final int id;
-  final String anomalia;
-  final String estado;
-  final String ubicacion;
-  final String fechaHora;
+  final EventoResumen evento;
 
   @override
   Widget build(BuildContext context) {
@@ -188,15 +183,21 @@ class _TarjetaEvento extends StatelessWidget {
             spacing: 8,
             runSpacing: 6,
             children: [
-              BadgeRojo(texto: anomalia),
-              BadgeRojo(texto: estado, icono: Icons.info_outline),
+              BadgeRojo(texto: evento.anomaliaEtiqueta),
+              if (evento.estado == 'pendiente')
+                BadgeRojo(
+                  texto: evento.estadoEncargado,
+                  icono: Icons.info_outline,
+                )
+              else
+                BadgeAzul(texto: evento.estadoEncargado),
             ],
           ),
           const SizedBox(height: 12),
 
           // Título del evento
           Text(
-            '$id · $anomalia',
+            '${evento.id} · ${evento.anomaliaEtiqueta}',
             style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
@@ -207,14 +208,14 @@ class _TarjetaEvento extends StatelessWidget {
 
           // Ubicación
           Text(
-            ubicacion,
+            '${evento.zona} · Zona ${evento.numeroZona}',
             style: const TextStyle(fontSize: 13, color: kTextoSecundario),
           ),
           const SizedBox(height: 4),
 
           // Fecha y hora
           Text(
-            fechaHora,
+            evento.fechaHora,
             style: const TextStyle(fontSize: 13, color: kTextoSecundario),
           ),
           const SizedBox(height: 16),
@@ -223,7 +224,10 @@ class _TarjetaEvento extends StatelessWidget {
           ElevatedButton.icon(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => AtencionEventoScreen(controlador: controlador),
+                builder: (_) => AtencionEventoScreen(
+                  controlador: controlador,
+                  eventoId: evento.id,
+                ),
               ),
             ),
             icon: const Icon(Icons.open_in_new, size: 15),
@@ -239,93 +243,6 @@ class _TarjetaEvento extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(6),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// Evento confirmado sin encargado
-// Recibir datos reales del API.
-class _TarjetaConfirmado extends StatelessWidget {
-  const _TarjetaConfirmado({
-    required this.controlador,
-    required this.titulo,
-    required this.descripcion,
-    required this.detalle,
-  });
-
-  final ControladorSesion controlador;
-  final String titulo;
-  final String descripcion;
-  final String detalle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          //  Título
-          Text(
-            titulo,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF111827),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Badge de estado
-          const BadgeAzul(texto: 'Confirmado · Sin encargado'),
-          const SizedBox(height: 10),
-
-          // Descripción
-          Text(
-            descripcion,
-            style: const TextStyle(
-              fontSize: 14,
-              color: Color(0xFF374151),
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 6),
-
-          // Detalle explicativo
-          Text(
-            detalle,
-            style: const TextStyle(fontSize: 13, color: kTextoSecundario),
-          ),
-          const SizedBox(height: 16),
-
-          OutlinedButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) =>
-                    AtencionEventoConfirmadoScreen(controlador: controlador),
-              ),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF374151),
-              side: const BorderSide(color: Color(0xFFD1D5DB)),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(6),
-              ),
-            ),
-            child: const Text(
-              'Ver caso',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
             ),
           ),
         ],

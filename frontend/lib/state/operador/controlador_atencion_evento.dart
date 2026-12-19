@@ -1,22 +1,81 @@
 import 'package:flutter/foundation.dart';
+import 'package:frontend/services/operador/atencion_evento_service.dart';
+import 'package:frontend/services/operador/evento_service.dart';
 
-// Controlador de la pantalla AtencionEventoScreen.
-// TODO: recibir AtencionEventoService por inyección.
 class ControladorAtencionEvento extends ChangeNotifier {
-  // Detalle del evento activo.
- 
-  // Contactos de la sucursal para el panel derecho.
-  // Historial de actividad del evento.
+  ControladorAtencionEvento(this._servicio, this.eventoId);
+  final AtencionEventoService _servicio;
+  final int eventoId;
+  ContextoEvento? contexto;
+  String? error;
+  String? errorVideo;
+  AccesoVideoEvento? video;
+  bool cargando = true;
+  bool cargandoVideo = false;
+  int revisionVideo = 0;
+  int _indice = 0;
+  bool _cerrado = false;
 
-  // URL del stream de la cámara activa.
+  Map<String, String> get encabezados => _servicio.encabezados;
+  CamaraEvento? get camaraActiva =>
+      contexto == null || contexto!.camaras.isEmpty
+      ? null
+      : contexto!.camaras[_indice];
+  bool get puedeCambiarCamara =>
+      (contexto?.camaras.length ?? 0) > 1 && !cargandoVideo;
 
-  // true mientras se procesa "Tomar atención".
+  Future<void> cargar() async {
+    if (_cerrado) return;
+    cargando = true;
+    error = null;
+    notifyListeners();
+    try {
+      final datos = await _servicio.obtenerContexto(eventoId);
+      if (_cerrado) return;
+      contexto = datos;
+      _indice = 0;
+    } on EventoApiException catch (e) {
+      error = e.mensaje;
+    } catch (_) {
+      error = 'No se pudo cargar el contexto del evento.';
+    } finally {
+      cargando = false;
+      if (!_cerrado) notifyListeners();
+    }
+    if (!_cerrado && error == null) await cargarVideo();
+  }
 
-  // Mensaje de error; null si no hay error.
+  Future<void> cargarVideo() async {
+    final camara = camaraActiva;
+    if (_cerrado || cargandoVideo || camara == null) return;
+    cargandoVideo = true;
+    revisionVideo++;
+    video = null;
+    errorVideo = null;
+    notifyListeners();
+    try {
+      final acceso = await _servicio.obtenerVideo(eventoId, camara.id);
+      if (!_cerrado) video = acceso;
+    } on EventoApiException catch (e) {
+      errorVideo = e.mensaje;
+    } catch (_) {
+      errorVideo = 'No se pudo abrir el video de la cámara.';
+    } finally {
+      cargandoVideo = false;
+      if (!_cerrado) notifyListeners();
+    }
+  }
 
-  // Carga el detalle del evento al abrir la pantalla.
+  Future<void> cambiarCamara() async {
+    if (!puedeCambiarCamara) return;
+    _indice = (_indice + 1) % contexto!.camaras.length;
+    await cargarVideo();
+  }
 
-  // Registra la toma de atención del operador sobre el evento.
-
-  // Cambia la cámara activa en el player de video.
+  @override
+  void dispose() {
+    _cerrado = true;
+    _servicio.cerrar();
+    super.dispose();
+  }
 }
