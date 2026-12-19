@@ -2,7 +2,7 @@ const INICIO = 0x0a;
 const FIN = 0x0d;
 const TAMANO_CABECERA = 9;
 
-interface TramaDc09 {
+export interface TramaDc09 {
   token: "NULL" | "SIA-DCS" | "ADM-CID";
   secuencia: string;
   receptor: string | undefined;
