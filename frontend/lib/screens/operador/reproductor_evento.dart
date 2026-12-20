@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:frontend/services/operador/conexion_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,12 +36,15 @@ class _ReproductorEventoState extends State<ReproductorEvento> {
   bool _webrtcEnVivo = false;
   Player? _player;
   VideoController? _video;
-  StreamSubscription<Duration>? _suscripcionPosicion;
+  final _suscripcionesHls = <StreamSubscription<dynamic>>[];
   Timer? _reloj;
   DateTime? _ultimoAvance;
   Duration _ultimaPosicion = Duration.zero;
   bool _cargando = false;
   String? _error;
+
+  bool get _diagnosticarHls =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   @override
   void initState() {
@@ -100,45 +104,58 @@ class _ReproductorEventoState extends State<ReproductorEvento> {
   }
 
   Future<void> _abrirHls() async {
+    var etapa = 'inicialización de media_kit';
     try {
+      _registrarHls('Iniciando reproducción.');
       MediaKit.ensureInitialized();
+      etapa = 'creación del reproductor';
       final player = Player(
-        configuration: const PlayerConfiguration(bufferSize: 4 * 1024 * 1024),
+        configuration: PlayerConfiguration(
+          bufferSize: 4 * 1024 * 1024,
+          logLevel: _diagnosticarHls ? MPVLogLevel.debug : MPVLogLevel.error,
+        ),
       );
       _player = player;
+      if (_diagnosticarHls) _observarHls(player);
+
+      etapa = 'creación de la textura de video';
       final video = VideoController(player);
       _video = video;
       _cargando = true;
-      _suscripcionPosicion = player.stream.position.listen((posicion) {
-        if (_ultimoAvance != null &&
-            posicion > Duration.zero &&
-            posicion != _ultimaPosicion) {
-          _ultimoAvance = DateTime.now();
-        }
-        _ultimaPosicion = posicion;
-      });
+      _suscripcionesHls.add(
+        player.stream.position.listen((posicion) {
+          if (_ultimoAvance != null &&
+              posicion > Duration.zero &&
+              posicion != _ultimaPosicion) {
+            _ultimoAvance = DateTime.now();
+          }
+          _ultimaPosicion = posicion;
+        }),
+      );
 
       final plataforma = player.platform;
       if (plataforma is NativePlayer) {
-        await plataforma.setProperty('cache-secs', '2');
-        await plataforma.setProperty('cache-on-disk', 'no');
-        // Iniciar en el segmento HLS más reciente, conservando las demás
-        // opciones de libavformat configuradas por media_kit.
-        await plataforma.command([
-          'change-list',
-          'demuxer-lavf-o',
-          'append',
-          'live_start_index=-1',
-        ]);
+        etapa = 'inicialización de la textura y configuración de libmpv';
+        _registrarHls('Esperando inicialización nativa.');
+        final configuracion = _configurarHls(plataforma);
+        await (_diagnosticarHls
+            ? configuracion.timeout(const Duration(seconds: 30))
+            : configuracion);
       }
       if (!mounted) return;
 
+      etapa = 'apertura del manifiesto y espera del primer fotograma';
+      _registrarHls('Abriendo manifiesto. Textura: ${video.id.value}.');
       await Future.wait([
-        player.open(
-          Media(widget.url.toString(), httpHeaders: widget.encabezados),
-        ),
+        player
+            .open(Media(widget.url.toString(), httpHeaders: widget.encabezados))
+            .then((_) => _registrarHls('Solicitud de apertura procesada.')),
         video.waitUntilFirstFrameRendered.then((_) {
           if (mounted) {
+            _registrarHls(
+              'Primer fotograma notificado. Textura: ${video.id.value}, '
+              'rectángulo: ${video.rect.value}.',
+            );
             setState(() {
               _ultimoAvance = DateTime.now();
               _cargando = false;
@@ -147,7 +164,20 @@ class _ReproductorEventoState extends State<ReproductorEvento> {
           }
         }),
       ], eagerError: true).timeout(const Duration(seconds: 30));
-    } catch (_) {
+    } catch (error, traza) {
+      if (_diagnosticarHls && mounted) {
+        final estado = _player?.state;
+        _registrarHls(
+          'Fallo durante $etapa (${error.runtimeType}): $error\n$traza',
+        );
+        _registrarHls(
+          'Estado al fallar: reproduciendo=${estado?.playing}, '
+          'buffering=${estado?.buffering}, posición=${estado?.position}, '
+          'video=${estado?.width}x${estado?.height}, '
+          'códec=${estado?.track.video.codec}, '
+          'textura=${_video?.id.value}, rectángulo=${_video?.rect.value}.',
+        );
+      }
       if (mounted && _ultimoAvance == null) {
         setState(() {
           _cargando = false;
@@ -157,11 +187,77 @@ class _ReproductorEventoState extends State<ReproductorEvento> {
     }
   }
 
+  Future<void> _configurarHls(NativePlayer plataforma) async {
+    await plataforma.setProperty('cache-secs', '2');
+    await plataforma.setProperty('cache-on-disk', 'no');
+    // Iniciar en el segmento HLS más reciente, conservando las demás
+    // opciones de libavformat configuradas por media_kit.
+    await plataforma.command([
+      'change-list',
+      'demuxer-lavf-o',
+      'append',
+      'live_start_index=-1',
+    ]);
+  }
+
+  void _observarHls(Player player) {
+    _suscripcionesHls.addAll([
+      player.stream.log.listen((log) {
+        if (_ultimoAvance == null ||
+            DateTime.now().difference(_ultimoAvance!) >=
+                const Duration(seconds: 4) ||
+            ['warn', 'error', 'fatal'].contains(log.level)) {
+          _registrarHls('[${log.level}/${log.prefix}] ${log.text}');
+        }
+      }),
+      player.stream.error.listen((error) => _registrarHls('Error: $error')),
+      player.stream.buffering.distinct().listen(
+        (buffering) => _registrarHls('Buffering: $buffering.'),
+      ),
+      player.stream.playing.distinct().listen(
+        (playing) => _registrarHls('Reproduciendo: $playing.'),
+      ),
+      player.stream.track.listen((pista) {
+        _registrarHls(
+          'Pista de video: códec=${pista.video.codec}, '
+          'decodificador=${pista.video.decoder}.',
+        );
+      }),
+      player.stream.videoParams.distinct().listen((parametros) {
+        _registrarHls(
+          'Parámetros del decodificador: ${parametros.w}x${parametros.h}, '
+          'formato=${parametros.pixelformat}, '
+          'formato de hardware=${parametros.hwPixelformat}.',
+        );
+      }),
+    ]);
+  }
+
+  void _registrarHls(String mensaje) {
+    if (!_diagnosticarHls || !mounted) return;
+    // libavformat puede incluir encabezados HTTP en los logs de diagnóstico.
+    final autorizacion = widget.encabezados['Authorization'];
+    if (autorizacion != null && autorizacion.isNotEmpty) {
+      final token = autorizacion.split(' ').last;
+      if (token.isNotEmpty) mensaje = mensaje.replaceAll(token, '[oculto]');
+    }
+    mensaje = mensaje.replaceAll(
+      RegExp(
+        r'(authorization|proxy-authorization|cookie|set-cookie)\s*:[^\r\n]*',
+        caseSensitive: false,
+      ),
+      '[encabezado oculto]',
+    );
+    debugPrint('HLS Windows ${widget.url?.path ?? ''} | $mensaje');
+  }
+
   @override
   void dispose() {
     _reloj?.cancel();
     unawaited(_webrtc?.cerrar());
-    unawaited(_suscripcionPosicion?.cancel());
+    for (final suscripcion in _suscripcionesHls) {
+      unawaited(suscripcion.cancel());
+    }
     final player = _player;
     if (player != null) unawaited(player.dispose());
     super.dispose();

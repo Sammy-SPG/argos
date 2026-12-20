@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
   type OnApplicationShutdown,
   ServiceUnavailableException,
@@ -20,6 +21,7 @@ interface SesionWebrtc {
 
 @Injectable()
 export class VideoEventoService implements OnApplicationShutdown {
+  private readonly logger = new Logger(VideoEventoService.name);
   private readonly sesionesWebrtc = new Map<string, SesionWebrtc>();
   private readonly vigenciaWebrtcMs = 45000;
 
@@ -102,12 +104,18 @@ export class VideoEventoService implements OnApplicationShutdown {
     destino.search = new URL(solicitud.originalUrl, 'http://localhost').search;
     const respuesta = await this.leerHls(destino, solicitud.headers.range);
     if (!respuesta.ok) {
+      this.logger.warn(
+        `HLS cámara ${camaraId}, recurso ${archivo}: MediaMTX respondió HTTP ${respuesta.status}.`,
+      );
       await respuesta.body?.cancel().catch(() => {});
       throw new ServiceUnavailableException(
         'La transmisión de la cámara no está disponible.',
       );
     }
-    const contenido = await respuesta.arrayBuffer().catch(() => {
+    const contenido = await respuesta.arrayBuffer().catch((error: unknown) => {
+      this.logger.warn(
+        `HLS cámara ${camaraId}, recurso ${archivo}: error al leer la respuesta de MediaMTX (${error instanceof Error ? error.name : 'desconocido'}).`,
+      );
       throw new ServiceUnavailableException('No se pudo leer el video.');
     });
     return {
@@ -298,7 +306,15 @@ export class VideoEventoService implements OnApplicationShutdown {
         redirect: 'manual',
         signal,
         headers: rango ? { Range: rango } : {},
-      }).catch(() => {
+      }).catch((error: unknown) => {
+        const causa = error instanceof Error ? error.cause : undefined;
+        const codigo =
+          causa && typeof causa === 'object' && 'code' in causa
+            ? causa.code
+            : undefined;
+        this.logger.warn(
+          `HLS ${url.pathname}: error al conectar con MediaMTX (${error instanceof Error ? error.name : 'desconocido'}${typeof codigo === 'string' ? `, ${codigo}` : ''}).`,
+        );
         throw new ServiceUnavailableException(
           'El servicio de video no está disponible.',
         );
@@ -316,12 +332,16 @@ export class VideoEventoService implements OnApplicationShutdown {
         siguiente.origin !== destino.origin ||
         siguiente.pathname !== destino.pathname
       ) {
+        this.logger.warn(
+          `HLS ${url.pathname}: MediaMTX devolvió una redirección HTTP ${respuesta.status} no válida.`,
+        );
         throw new ServiceUnavailableException(
           'Redirección de video no válida.',
         );
       }
       url = siguiente;
     }
+    this.logger.warn(`HLS ${destino.pathname}: demasiadas redirecciones.`);
     throw new ServiceUnavailableException(
       'No se pudo establecer la sesión de video.',
     );
